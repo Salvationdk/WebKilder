@@ -1,0 +1,86 @@
+name: Publish tested WebKilder beta
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-beta.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: webkilder-catalog-publish
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 54582214c07bd509acf3aeaf677857a4d1cbf8ed
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check src/webkilder.js
+      - run: dotnet build src/WebKilder.csproj --configuration Release
+      - run: dotnet run --project tests/WKTests.csproj --configuration Release
+      - name: Package plugin
+        run: |
+          mkdir -p package
+          zip -j package/WebKilder-0.4.0.0.zip src/bin/Release/net10.0/WebKilder.dll
+          unzip -t package/WebKilder-0.4.0.0.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: webkilder-plugin-0.4.0.0
+          path: package/WebKilder-0.4.0.0.zip
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: webkilder-plugin-0.4.0.0
+          path: package
+      - name: Update plugin catalog atomically
+        run: |
+          python - <<'PY'
+          import datetime, hashlib, json, pathlib, shutil, zipfile
+          version = "0.4.0.0"
+          name = f"WebKilder-{version}.zip"
+          package = pathlib.Path("package", name)
+          with zipfile.ZipFile(package) as z:
+              assert z.namelist() == ["WebKilder.dll"] and z.testzip() is None
+          manifest = pathlib.Path("manifest.json")
+          catalog = json.loads(manifest.read_text())
+          plugin = next(p for p in catalog if p["guid"] == "833e68cc-c10b-402d-9506-e86a55d4db23")
+          versions = plugin["versions"]
+          if any(v["version"] == version for v in versions):
+              print("Version already published; no replacement.")
+              raise SystemExit(0)
+          checksum = hashlib.md5(package.read_bytes()).hexdigest().upper()
+          shutil.copyfile(package, name)
+          versions.insert(0, {
+              "version": version,
+              "targetAbi": "12.4.0.0",
+              "sourceUrl": "https://raw.githubusercontent.com/Salvationdk/WebKilder/main/" + name,
+              "checksum": checksum,
+              "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00","Z"),
+              "changelog": "Beta: dashboard, biblioteksmapper, kategorivælger, undertekstoversigt og katalogbeskyttelse. CI-testet; serverintegration ikke verificeret."
+          })
+          manifest.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n")
+          PY
+          git add manifest.json
+          if [ -f WebKilder-0.4.0.0.zip ]; then git add WebKilder-0.4.0.0.zip; fi
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Publish WebKilder 0.4.0.0 beta to Jellyfin catalog"
+          git push origin HEAD:main
