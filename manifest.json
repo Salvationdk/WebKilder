@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.7.1.0",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/Salvationdk/WebKilder/main/WebKilder-0.7.1.0.zip",
+        "checksum": "3CBBBE5CD6EE33D27F9B5F4EC4BBC7B4",
+        "timestamp": "2026-12-14T16:57:11.676319Z",
+        "changelog": "Beta: direkte STRM-publicering under alle kataloggennemgange, løbende biblioteksscanning og tydelig status for manglende medieadresser. CI-testet; serverintegration ikke verificeret."
+      },
+      {
         "version": "0.7.0.0",
         "targetAbi": "12.4.0.0",
         "sourceUrl": "https://raw.githubusercontent.com/Salvationdk/WebKilder/main/WebKilder-0.7.0.0.zip",
