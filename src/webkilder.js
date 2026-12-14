@@ -105,7 +105,7 @@ async function status(){
  const raw=await request('Dashboard'), d=JSON.parse(raw);
  const data=normalize(d), s=normalize(data.snapshot), types=normalize(s.types), workers=normalize(data.workers);
  renderRows('Audit',data.audit,x=>x.kind+' · '+x.path+' · '+(x.strmFiles??'?')+' STRM-filer · '+(x.writable===true?'Skrivbar':x.writable===false?'Ikke skrivbar':'Skriverettigheder ikke testet')+(x.error?' · '+x.error:''));
- el('Version').textContent='Brugerflade 0.8 · indlæst DLL '+(data.version||'ukendt');
+ el('Version').textContent='Brugerflade 0.8.1 · indlæst DLL '+(data.version||'ukendt');
  const media=normalize(s.media);el('Media').textContent=(media.mp4Titles??0)+' MP4-titler · '+(media.hlsTitles??0)+' HLS-titler · '+(media.addresses??0)+' direkte adresser · '+(media.formatChecked??0)+' formatkontrolleret · '+(media.failedChecks??0)+' afviste/fejlede kontroller';
  el('Publication').textContent=(s.directCatalogCount??0)+' katalogposter med direkte medieadresse · '+(s.awaitingAddressCount??0)+' afventer direkte medieadresse · '+(s.created??0)+' nye STRM-filer i denne kørsel';
  el('Cursor').textContent='Næste katalogside: '+s.section+' / '+s.nextPage+' · '+s.pagesInPass+' sider hentet i gennemgangen'+(s.catalogComplete?' · gennemgang afsluttet':'');
@@ -128,13 +128,14 @@ async function status(){
  el('RetrySummary').textContent='Fejlede importer: '+(s.retryCount??0);
  el('RetryFailed').disabled=s.running||!s.retryCount;
  const cards=el('Cards');cards.replaceChildren();
- for(const [name,n] of [['Film',types.films],['Serieposter',types.series],['Afsnitsposter',types.episodes],['Andet',types.other],['Registrerede STRM',s.published],['Nye filer',s.created],['Fejl',s.failed]]){
+ const playback=normalize(data.playback);el('PlaybackDetail').textContent=playback.testDetail||'';
+ for(const [name,n] of [['Afspilningsbekræftede film',playback.films],['Afspilningsbekræftede serier',playback.series],['Afspilningsbekræftede afsnit',playback.episodes],['Importerede film',playback.importedFilms],['Importerede serier',playback.importedSeries],['Importerede afsnit',playback.importedEpisodes],['Ikke afspilningsbekræftet',playback.unconfirmed],['Manglende STRM-filer',playback.missing],['Importfejl',s.retryCount]]){
  const card=document.createElement('div');card.style.cssText='padding:1em;border:1px solid currentColor;border-radius:.5em';
  const count=document.createElement('strong');count.style.fontSize='1.8em';count.textContent=n;
  const label=document.createElement('div');label.textContent=name;card.append(count,label);cards.append(card);
  }
  el('Progress').value=s.progress;el('RunState').textContent=s.running?s.mode+' …':'Ikke aktiv · seneste: '+s.mode;
- for(const action of ['Start','FullCatalog','ContinueCatalog','ImportMissing','SubtitleInventory','ResetCatalog','PublishCatalog','LibraryAudit'])el(action).disabled=s.running;
+ for(const action of ['Start','FullCatalog','ContinueCatalog','ImportMissing','SubtitleInventory','ResetCatalog','PublishCatalog','LibraryAudit','PlaybackTest'])el(action).disabled=s.running;
  el('Stop').disabled=!s.running;
  el('State').textContent=s.message;
  el('Folders').textContent=data.folderError||Object.entries(data.folders).map(([k,v])=>k+': '+v).join('\n');
@@ -161,7 +162,7 @@ el('Refresh').onclick=status;
 for(const action of ['Start','Stop'])el(action).onclick=async()=>{
  try{el('State').textContent=await request(action,{});await status();}catch{el('State').textContent='Kunne ikke udføre handlingen.';}
 };
-for(const action of ['FullCatalog','ContinueCatalog','ImportMissing','SubtitleInventory','ResetCatalog','PublishCatalog','LibraryAudit'])el(action).onclick=async()=>{
+for(const action of ['FullCatalog','ContinueCatalog','ImportMissing','SubtitleInventory','ResetCatalog','PublishCatalog','LibraryAudit','PlaybackTest'])el(action).onclick=async()=>{
  if(action==='ResetCatalog'&&!window.confirm('Nulstil katalogdatabasen? Der tages backup. Eksisterende mediefiler og afspilningsregistreringer bevares.'))return;
  try{await request('Run/'+action,{});await status();}catch{el('State').textContent='Handlingen kunne ikke startes. Gem indstillinger og kontrollér om en opgave allerede kører.';}
 };

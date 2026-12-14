@@ -3,7 +3,7 @@ using MediaBrowser.Controller.Library;
 using static WebKilder.Source;
 
 namespace WebKilder;
-internal enum RunMode { Normal, FullCatalog, ContinueCatalog, ImportMissing, RetryFailed, ResetCatalog, SubtitleInventory, PublishCatalog, LibraryAudit }
+internal enum RunMode { Normal, FullCatalog, ContinueCatalog, ImportMissing, RetryFailed, ResetCatalog, SubtitleInventory, PublishCatalog, LibraryAudit, PlaybackTest }
 internal record CatalogTypes(int Films,int Series,int Episodes,int Other);
 internal record CatalogRow(string Title,string Source,string Category,string Type,bool Published,string Status,int MediaLinks=0,int CheckedLinks=0,string Formats="");
 internal record FeedFetch(List<Entry>? Items,string Error,bool Paused=false,bool RateLimited=false);
@@ -14,7 +14,7 @@ internal partial class Engine{
     internal static int WorkerLimit(int requested)=>Math.Clamp(requested,1,16);
     internal static string SectionLabel(int section)=>section switch{0=>"Hovedkatalog",1=>"Film",2=>"Serier",3=>"Anime",4=>"Koreansk",5=>"Vivamax",6=>"Populært",7=>"Topliste",_=>"Katalog"};
     internal static string ModeLabel(RunMode mode)=>mode switch{
-        RunMode.FullCatalog=>"Fuld kataloggennemgang",RunMode.ContinueCatalog=>"Fortsæt katalog",RunMode.ImportMissing=>"Importér manglende",RunMode.RetryFailed=>"Genforsøg",RunMode.ResetCatalog=>"Nulstil katalog",RunMode.SubtitleInventory=>"Undertekstoversigt",RunMode.PublishCatalog=>"Skriv katalog til bibliotek",RunMode.LibraryAudit=>"Kontrollér biblioteksmapper",_=>"Automatisk synkronisering"};
+        RunMode.FullCatalog=>"Fuld kataloggennemgang",RunMode.ContinueCatalog=>"Fortsæt katalog",RunMode.ImportMissing=>"Importér manglende",RunMode.RetryFailed=>"Genforsøg",RunMode.ResetCatalog=>"Nulstil katalog",RunMode.SubtitleInventory=>"Undertekstoversigt",RunMode.PublishCatalog=>"Skriv katalog til bibliotek",RunMode.LibraryAudit=>"Kontrollér biblioteksmapper",RunMode.PlaybackTest=>"Test Jellyfin-afspilningskæden",_=>"Automatisk synkronisering"};
     internal static void ResetCursor(State s){s.Section=0;s.Page=1;s.Seen.Clear();s.PagesInPass=0;s.CatalogComplete=false;}
     static string ConfiguredProvider(Settings cfg){
         if(cfg.UseMultipleSources)return "multi-v1";

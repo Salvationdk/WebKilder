@@ -10,6 +10,8 @@ internal class State {
     public ConcurrentDictionary<string,Playback> Play {get;set;}=new();
     public Dictionary<string,string> Paths {get;set;}=[];
     public Dictionary<string,string> Locations {get;set;}=[];
+    public Dictionary<string,string> PublishedKinds {get;set;}=[];
+    public Dictionary<string,string> PublishedGroups {get;set;}=[];
     public HashSet<string> Unverified {get;set;}=[];
     public Dictionary<string,MediaAttempt[]> MediaAttempts {get;set;}=[];
     public HashSet<string> Seen {get;set;}=[];
@@ -43,6 +45,7 @@ internal partial class Engine {
         using var g=typeof(Engine).Assembly.GetManifestResourceStream("WebKilder.kategorier.json")!;
         genres=JsonSerializer.Deserialize<Dictionary<string,string[]>>(g)!;
         message=state.Summary;
+        LoadPlaybackEvidence();
         RefreshSubtitleOverview();
         UpdateDashboard();
     }
@@ -146,6 +149,8 @@ internal partial class Engine {
         else if(File.ReadAllText(dest).Trim()!=url){Write(dest,url+"\n");changed++;}
         state.Paths[id]=path;
         state.Locations[id]=dest;
+        state.PublishedKinds[id]=e.Other?"Andet":e.Show?"Afsnit":"Film";
+        state.PublishedGroups[id]=e.Title+"|"+e.Year;
         if(cfg.WriteNfo&&e.Id.StartsWith("mp"))TryWriteNfo(dest,e,season,ep);
         if(sub!=""&&!File.Exists(Path.ChangeExtension(dest,"da.vtt"))){Write(Path.ChangeExtension(dest,"da.vtt"),sub);changed++;}
     }
@@ -197,7 +202,7 @@ internal partial class Engine {
         }
     }
     public async Task Run(Settings cfg,ILibraryManager? library,IProgress<double>? progress,CancellationToken token,RunMode mode=RunMode.Normal){
-        if(!cfg.Enabled&&mode is not (RunMode.ResetCatalog or RunMode.SubtitleInventory or RunMode.LibraryAudit)){message="Import er slået fra.";return;}
+        if(!cfg.Enabled&&mode is not (RunMode.ResetCatalog or RunMode.SubtitleInventory or RunMode.LibraryAudit or RunMode.PlaybackTest)){message="Import er slået fra.";return;}
         lock(gate){if(active!=null)return;active=CancellationTokenSource.CreateLinkedTokenSource(token);}
         var ct=active.Token;
         added=changed=removed=links=failed=created=0;last="";
@@ -210,6 +215,7 @@ internal partial class Engine {
             }
             if(mode==RunMode.SubtitleInventory){last="Undertekstoversigt opdateret.";return;}
             if(mode==RunMode.LibraryAudit){AuditLibraries(cfg,true);last="Biblioteksmapper kontrolleret.";return;}
+            if(mode==RunMode.PlaybackTest){await CreatePlaybackTest(cfg,library,ct);return;}
             if(mode==RunMode.PublishCatalog){
                 if(state.Provider!=ConfiguredProvider(cfg)){last="Synkronisér de gemte kataloger først.";return;}
                 var allowedFeeds=cfg.UseMultipleSources?FeedCatalog.ParseSources(cfg.CatalogSources).Select(x=>x.Id).ToHashSet():null;

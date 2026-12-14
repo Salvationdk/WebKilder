@@ -8,6 +8,7 @@ internal partial class Engine {
     volatile DashboardSnapshot? dashboard;
     void UpdateDashboard(){
         // Called only by the sync worker or during construction; HTTP readers never enumerate mutable state.
+        UpdatePublishedInventory();
         var rows=CatalogRows();
         var pending=rows.Where(x=>!x.Published).Select(x=>new PendingTitle(x.Title,x.Source,x.Category)).ToArray();
         dashboard=new(active!=null,percent,state.Catalog.Values.Count(x=>!x.Show&&!x.Other),state.Catalog.Values.Count(x=>x.Show),state.Catalog.Values.Count(x=>!x.Show&&x.Other),state.Paths.Count,added,removed,created,changed,failed,message,state.History.ToArray(),CategoryCounts(),subtitleOverview,state.FeedStatuses.Values.OrderBy(x=>x.Name).ToArray(),state.Retry.Values.OrderBy(x=>x.NextAttempt).ThenBy(x=>x.Id).ToArray(),state.SubtitlePending.Values.OrderBy(x=>x.FirstSeen).ThenBy(x=>x.Title).ToArray(),state.SubtitlePending.Count,state.Retry.Count,pending,pending.Length,CountTypes(state.Catalog.Values),rows,ModeLabel(currentMode),SectionLabel(state.Section),state.Page,state.PagesInPass,state.CatalogComplete,state.Catalog.Values.Count(IsDirectCatalogEntry),rows.Count(x=>x.Status=="Afventer direkte medieadresse"),MediaOverview());
@@ -18,8 +19,9 @@ internal partial class Engine {
         var workers=new {catalogActive=Volatile.Read(ref activeCatalogWorkers),importActive=Volatile.Read(ref activeImportWorkers),catalogMax=Volatile.Read(ref catalogCapacity),importMax=Volatile.Read(ref importCapacity),autoScale=cfg.AutoScaleWorkers,globalCap=GlobalLimit(cfg),perHost=HostLimit(cfg),lanes=laneStatus};
         var version=typeof(Plugin).Assembly.GetName().Version?.ToString();
         var audit=libraryAudit;
-        try{return new {snapshot,workers,version,audit,folders=LibraryFolders(cfg),folderError=""};}
-        catch(InvalidDataException e){return new {snapshot,workers,version,audit,folders=new Dictionary<string,string>(),folderError=e.Message};}
+        var playback=GetPlaybackOverview(cfg);
+        try{return new {snapshot,workers,version,audit,playback,folders=LibraryFolders(cfg),folderError=""};}
+        catch(InvalidDataException e){return new {snapshot,workers,version,audit,playback,folders=new Dictionary<string,string>(),folderError=e.Message};}
     }
     internal object GetIssues(string kind,int page,string? type=null,string? query=null){
         var s=dashboard!;

@@ -1,13 +1,13 @@
 <div id="wkPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button">
 <div data-role="content"><div class="content-primary" style="max-width:48rem;margin:auto;padding:2em">
-<h1>WebKilder · 0.8 beta</h1>
+<h1>WebKilder · 0.8.1 beta</h1>
 <p id="wkVersion" role="status">Kontrollerer indlæst version …</p>
 <section aria-label="Synkroniseringsoverblik" style="margin-bottom:2em">
 <h2>Dashboard</h2>
 <div id="wkCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:.8em"></div>
 <p><progress id="wkProgress" max="100" value="0" style="width:100%"></progress></p>
 <p id="wkRunState" role="status"></p>
-<p id="wkCursor"></p><p id="wkPublication" role="status"></p><p id="wkMedia" role="status"></p><p id="wkWorkers"></p>
+<p>Afspilningsbekræftet = Jellyfin har rapporteret fremdrift i en faktisk afspilningssession. Historisk bekræftelse er ikke garanti for aktuel tilgængelighed. Testfilen tæller ikke med.</p><p id="wkPlaybackDetail" role="status"></p><button type="button" class="raised" id="wkPlaybackTest">Opret Jellyfin-testfilm</button><details><summary>Teknisk katalogstatus</summary><p id="wkCursor"></p><p id="wkPublication" role="status"></p><p id="wkMedia" role="status"></p><p id="wkWorkers"></p></details>
 <details open><summary>Worker-køer pr. udbyder</summary><div id="wkLanes" role="status"></div><small>Ventende og aktive titler i den aktuelle importgruppe, ikke hele kataloget.</small></details><p>Live TV / EPG: ikke understøttet i denne version.</p>
 <details><summary id="wkCatalogSummary">Alle katalogposter</summary>
 <label>Type <select id="wkCatalogFilter"><option value="">Alle</option><option>Film</option><option>Serie</option><option>Afsnit</option><option>Andet</option></select></label>
@@ -95,4 +95,4 @@
 <button is="emby-button" class="raised" id="wkRefresh" type="button">Opdatér status</button></p>
 <pre id="wkState" style="white-space:pre-wrap;overflow-wrap:anywhere" role="status"></pre>
 </form></div></div>
-<script type="text/javascript" src="configurationpage?name=webkilder-080.js"></script></div>
+<script type="text/javascript" src="configurationpage?name=webkilder-081.js"></script></div>

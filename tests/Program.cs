@@ -96,3 +96,6 @@ try{
     var file=Directory.GetFiles(Path.Combine(hlsFixture,"Bibliotek","Film"),"*.strm",SearchOption.AllDirectories).Single();
     Check(File.ReadAllText(file).Trim()=="https://example.org/demo.m3u8","HLS STRM preserves original master URL");
 }finally{if(Directory.Exists(hlsFixture))Directory.Delete(hlsFixture,true);}
+
+Check(!Engine.EnoughProgress(0,TimeSpan.FromSeconds(20).Ticks,1),"Seek alone does not confirm playback");
+Check(Engine.EnoughProgress(0,TimeSpan.FromSeconds(12).Ticks,12),"Playback progress threshold");
