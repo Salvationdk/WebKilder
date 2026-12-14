@@ -49,7 +49,11 @@
 <details><summary id="wkRetrySummary">Fejlede importer</summary><div id="wkRetry" style="max-height:24rem;overflow:auto"></div><div style="display:flex;align-items:center;gap:1em"><button type="button" id="wkRetryPrev">Forrige</button><span id="wkRetryPage"></span><button type="button" id="wkRetryNext">Næste</button></div><button type="button" is="emby-button" class="raised" id="wkRetryFailed">Prøv fejlede titler igen</button></details>
 <h2>3. Organisering</h2>
 <label><input type="checkbox" id="wkWriteNfo"> Opret NFO med kendt titel og år for nye kataloger</label>
+<p><label><input type="checkbox" id="wkPublishDuringCatalog"> Skriv direkte STRM-filer under normal katalogsynkronisering</label></p>
+<p>Direkte MP4-adresser kan publiceres straks uden forudgående afspilningstest. Poster uden medieadresse bliver i kataloget. Fuld kataloggennemgang og fortsæt katalog er kun katalogopgaver.</p>
 <p>Stier skal være synlige for Jellyfin-serveren. Tomme felter anvender standardmapperne.</p>
+<div id="wkAudit" role="status"></div>
+<button type="button" class="raised" is="emby-button" id="wkLibraryAudit">Kontrollér mapper og skriverettigheder</button>
 <label for="wkMoviesPath">Film</label><input is="emby-input" id="wkMoviesPath" placeholder="Standard: Bibliotek/Film">
 <label for="wkShowsPath">Serier</label><input is="emby-input" id="wkShowsPath" placeholder="Standard: Bibliotek/Serier">
 <label for="wkOtherPath">Andet</label><input is="emby-input" id="wkOtherPath" placeholder="Standard: Bibliotek/Andet">
@@ -73,6 +77,7 @@
 <button is="emby-button" type="button" class="raised" id="wkFullCatalog">Fuld kataloggennemgang fra side 1</button>
 <button is="emby-button" type="button" class="raised" id="wkContinueCatalog">Fortsæt katalog</button>
 <button is="emby-button" type="button" class="raised" id="wkImportMissing">Importér manglende</button>
+<button is="emby-button" type="button" class="raised" id="wkPublishCatalog">Skriv eksisterende direkte katalogposter til bibliotek</button>
 <button is="emby-button" type="button" class="raised" id="wkSubtitleInventory">Opdatér undertekstoversigt</button>
 <button is="emby-button" type="button" class="raised" id="wkResetCatalog">Nulstil kun kataloget</button>
 <button is="emby-button" type="button" class="raised" id="wkStop">Stop</button>

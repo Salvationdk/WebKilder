@@ -10,6 +10,7 @@ internal class State {
     public ConcurrentDictionary<string,Playback> Play {get;set;}=new();
     public Dictionary<string,string> Paths {get;set;}=[];
     public Dictionary<string,string> Locations {get;set;}=[];
+    public HashSet<string> Unverified {get;set;}=[];
     public HashSet<string> Seen {get;set;}=[];
     public int Section {get;set;}
     public int Page {get;set;}=1;
@@ -101,6 +102,7 @@ internal partial class Engine {
                     else state.Catalog[item.Id]=item;
                 }else{state.Catalog[item.Id]=item;added++;}
             }
+            if(cfg.PublishDuringCatalog&&currentMode==RunMode.Normal)PublishCatalogEntries(cfg,result.Items,ct);
             state.PagesInPass++;
             if(number<result.Total)state.Page++;
             else{
@@ -126,7 +128,7 @@ internal partial class Engine {
         "All"=>true,
         "Selected"=>(cfg.SelectedCategories??[]).Contains(group,StringComparer.OrdinalIgnoreCase),
         _=>string.IsNullOrWhiteSpace(cfg.Filter)||cfg.Filter.Split(',',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).Contains(group,StringComparer.OrdinalIgnoreCase)};
-    void Publish(Settings cfg,Entry e,string group,int season,int ep,string url,string sub){
+    internal void Publish(Settings cfg,Entry e,string group,int season,int ep,string url,string sub){
         var id=e.Id+(season>=0?$"-{season}-{ep}":"");
         if(!state.Paths.TryGetValue(id,out var path)){
             var folder=e.Show?"Serier":e.Other?"Andet":"Film";
@@ -143,7 +145,7 @@ internal partial class Engine {
         else if(File.ReadAllText(dest).Trim()!=url){Write(dest,url+"\n");changed++;}
         state.Paths[id]=path;
         state.Locations[id]=dest;
-        if(cfg.UseMultipleSources&&cfg.WriteNfo)TryWriteNfo(dest,e,season,ep);
+        if(cfg.WriteNfo&&e.Id.StartsWith("mp"))TryWriteNfo(dest,e,season,ep);
         if(sub!=""&&!File.Exists(Path.ChangeExtension(dest,"da.vtt"))){Write(Path.ChangeExtension(dest,"da.vtt"),sub);changed++;}
     }
     async Task Import(Entry e,Settings cfg,string prefix,CancellationToken ct){
@@ -154,7 +156,7 @@ internal partial class Engine {
                 try{
                     var b=await Get(url,ct,true);
                     if(b.Length<100||!b.AsSpan(4,4).SequenceEqual("ftyp"u8))continue;
-                    Publish(cfg,e,group,e.Season,e.Episode,url,"");return;
+                    Publish(cfg,e,group,e.Season,e.Episode,url,"");state.Unverified.Remove(e.Id);return;
                 }catch(HttpRequestException){}
             }
             throw new InvalidDataException("Ingen gyldig MP4-prøve.");
@@ -193,7 +195,7 @@ internal partial class Engine {
         }
     }
     public async Task Run(Settings cfg,ILibraryManager? library,IProgress<double>? progress,CancellationToken token,RunMode mode=RunMode.Normal){
-        if(!cfg.Enabled&&mode is not (RunMode.ResetCatalog or RunMode.SubtitleInventory)){message="Import er slået fra.";return;}
+        if(!cfg.Enabled&&mode is not (RunMode.ResetCatalog or RunMode.SubtitleInventory or RunMode.LibraryAudit)){message="Import er slået fra.";return;}
         lock(gate){if(active!=null)return;active=CancellationTokenSource.CreateLinkedTokenSource(token);}
         var ct=active.Token;
         added=changed=removed=links=failed=created=0;last="";
@@ -205,6 +207,12 @@ internal partial class Engine {
                 last="Katalog nulstillet. Biblioteksfiler og afspilningsregistreringer bevaret.";return;
             }
             if(mode==RunMode.SubtitleInventory){last="Undertekstoversigt opdateret.";return;}
+            if(mode==RunMode.LibraryAudit){AuditLibraries(cfg,true);last="Biblioteksmapper kontrolleret.";return;}
+            if(mode==RunMode.PublishCatalog){
+                if(state.Provider!=ConfiguredProvider(cfg)){last="Synkronisér de gemte kataloger først.";return;}
+                var allowedFeeds=cfg.UseMultipleSources?FeedCatalog.ParseSources(cfg.CatalogSources).Select(x=>x.Id).ToHashSet():null;
+                PublishCatalogEntries(cfg,state.Catalog.Values.Where(e=>allowedFeeds==null||state.Owners.TryGetValue(e.Id,out var owner)&&allowedFeeds.Contains(owner)),ct);return;
+            }
             var catalogOnly=mode is RunMode.FullCatalog or RunMode.ContinueCatalog;
             var fetchCatalog=mode==RunMode.Normal||catalogOnly;
             if(mode==RunMode.FullCatalog)ResetCursor(state);
@@ -230,7 +238,7 @@ internal partial class Engine {
             var published=state.Paths.Keys.Select(k=>k.Split('-',2)[0]).ToHashSet(StringComparer.Ordinal);
             var items=state.Catalog.Values.Where(e=>(e.Show?cfg.Shows:e.Other?cfg.Other:cfg.Movies)
                 &&(!cfg.UseMultipleSources||state.Owners.TryGetValue(e.Id,out var owner)&&allowed!.Contains(owner)&&Matches(CategoryOf(e),cfg))
-                &&Eligible(mode,e.Checked,state.Retry.GetValueOrDefault(e.Id),published.Contains(e.Id),Now))
+                &&Eligible(mode,e.Checked,state.Retry.GetValueOrDefault(e.Id),published.Contains(e.Id)&&!state.Unverified.Contains(e.Id),Now))
                 .OrderBy(e=>state.Retry.TryGetValue(e.Id,out var retry)?retry.NextAttempt:e.Checked).Take(25).ToArray();
             if(items.Length==0){last="Ingen titler klar til denne handling.";return;}
             if(cfg.UseMultipleSources){
@@ -240,7 +248,7 @@ internal partial class Engine {
             int i=0,rejections=0;
             foreach(var e in items){
                 ct.ThrowIfCancellationRequested();
-                if(state.Pause>Now){last="Afspilleren er på pause efter HTTP 422.";break;}
+                if(state.Pause>Now&&!e.Id.StartsWith("mp")){last="Afspilleren er på pause efter HTTP 422.";break;}
                 message=$"Tester {++i}/{items.Length} · {e.Title}\n{state.Catalog.Count} i kataloget · {created} nye filer · {failed} fejl";
                 percent=100d*i/(items.Length+1); progress?.Report(percent); UpdateDashboard();
                 e.Checked=Now;
@@ -268,6 +276,7 @@ internal partial class Engine {
                 state.History.Insert(0,new SyncReport(started,DateTimeOffset.UtcNow,ct.IsCancellationRequested,added,removed,created,changed,failed));
                 if(state.History.Count>10)state.History.RemoveRange(10,state.History.Count-10);
                 RefreshSubtitleOverview();
+                if(mode!=RunMode.LibraryAudit)AuditLibraries(cfg,false);
                 Save();
                 if(cfg.Scan&&created+changed>0)library?.QueueLibraryScan();
             }catch(Exception ex){message+="\n"+Error(ex);}

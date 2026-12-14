@@ -32,6 +32,7 @@ public class Settings : BasePluginConfiguration {
     public bool UseMultipleSources {get;set;}
     public string CatalogSources {get;set;}="";
     public bool WriteNfo {get;set;}=true;
+    public bool PublishDuringCatalog {get;set;}=true;
     public int CatalogWorkers {get;set;}=2;
     public int ImportWorkers {get;set;}=3;
     public string MoviesPath {get;set;}="";
@@ -84,7 +85,7 @@ public class WebController(ILibraryManager library):ControllerBase {
     [HttpPost("Run/{mode}")]
     public IActionResult RunOperation(string mode){
         if(!Enum.TryParse<RunMode>(mode,true,out var operation)||!Enum.IsDefined(operation)||int.TryParse(mode,out _))return BadRequest("Ukendt handling.");
-        if(!P.Configuration.Enabled&&operation is not (RunMode.ResetCatalog or RunMode.SubtitleInventory))return BadRequest("Aktivér import og gem først.");
+        if(!P.Configuration.Enabled&&operation is not (RunMode.ResetCatalog or RunMode.SubtitleInventory or RunMode.LibraryAudit))return BadRequest("Aktivér import og gem først.");
         if(!P.Engine.RequestRun(P.Configuration,library,operation))return Conflict("Synkronisering er allerede aktiv.");
         return Accepted();
     }

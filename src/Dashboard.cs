@@ -17,8 +17,9 @@ internal partial class Engine {
         var snapshot=all with {RetryQueue=all.RetryQueue.Take(25).ToArray(),PendingSubtitles=all.PendingSubtitles.Take(25).ToArray(),Unpublished=all.Unpublished.Take(25).ToArray(),Catalog=all.Catalog.Take(25).ToArray()};
         var workers=new {catalogActive=Volatile.Read(ref activeCatalogWorkers),importActive=Volatile.Read(ref activeImportWorkers),catalogMax=cfg.UseMultipleSources?WorkerLimit(cfg.CatalogWorkers):1,importMax=cfg.UseMultipleSources?WorkerLimit(cfg.ImportWorkers):1};
         var version=typeof(Plugin).Assembly.GetName().Version?.ToString();
-        try{return new {snapshot,workers,version,folders=LibraryFolders(cfg),folderError=""};}
-        catch(InvalidDataException e){return new {snapshot,workers,version,folders=new Dictionary<string,string>(),folderError=e.Message};}
+        var audit=libraryAudit;
+        try{return new {snapshot,workers,version,audit,folders=LibraryFolders(cfg),folderError=""};}
+        catch(InvalidDataException e){return new {snapshot,workers,version,audit,folders=new Dictionary<string,string>(),folderError=e.Message};}
     }
     internal object GetIssues(string kind,int page,string? type=null,string? query=null){
         var s=dashboard!;

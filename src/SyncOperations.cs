@@ -3,7 +3,7 @@ using MediaBrowser.Controller.Library;
 using static WebKilder.Source;
 
 namespace WebKilder;
-internal enum RunMode { Normal, FullCatalog, ContinueCatalog, ImportMissing, RetryFailed, ResetCatalog, SubtitleInventory }
+internal enum RunMode { Normal, FullCatalog, ContinueCatalog, ImportMissing, RetryFailed, ResetCatalog, SubtitleInventory, PublishCatalog, LibraryAudit }
 internal record CatalogTypes(int Films,int Series,int Episodes,int Other);
 internal record CatalogRow(string Title,string Source,string Category,string Type,bool Published,string Status);
 internal record FeedFetch(List<Entry>? Items,string Error,bool Paused=false,bool RateLimited=false);
@@ -14,7 +14,7 @@ internal partial class Engine{
     internal static int WorkerLimit(int requested)=>Math.Clamp(requested,1,4);
     internal static string SectionLabel(int section)=>section switch{0=>"Hovedkatalog",1=>"Film",2=>"Serier",3=>"Anime",4=>"Koreansk",5=>"Vivamax",6=>"Populært",7=>"Topliste",_=>"Katalog"};
     internal static string ModeLabel(RunMode mode)=>mode switch{
-        RunMode.FullCatalog=>"Fuld kataloggennemgang",RunMode.ContinueCatalog=>"Fortsæt katalog",RunMode.ImportMissing=>"Importér manglende",RunMode.RetryFailed=>"Genforsøg",RunMode.ResetCatalog=>"Nulstil katalog",RunMode.SubtitleInventory=>"Undertekstoversigt",_=>"Automatisk synkronisering"};
+        RunMode.FullCatalog=>"Fuld kataloggennemgang",RunMode.ContinueCatalog=>"Fortsæt katalog",RunMode.ImportMissing=>"Importér manglende",RunMode.RetryFailed=>"Genforsøg",RunMode.ResetCatalog=>"Nulstil katalog",RunMode.SubtitleInventory=>"Undertekstoversigt",RunMode.PublishCatalog=>"Skriv katalog til bibliotek",RunMode.LibraryAudit=>"Kontrollér biblioteksmapper",_=>"Automatisk synkronisering"};
     internal static void ResetCursor(State s){s.Section=0;s.Page=1;s.Seen.Clear();s.PagesInPass=0;s.CatalogComplete=false;}
     static string ConfiguredProvider(Settings cfg){
         if(cfg.UseMultipleSources)return "multi-v1";
@@ -38,7 +38,7 @@ internal partial class Engine{
             bool p=published.Contains(e.Id);
             var title=e.Title+(e.Season>=0?$" S{e.Season:00}E{e.Episode:00}":e.Year.Length>0?$" ({e.Year})":"");
             var source=state.Owners.TryGetValue(e.Id,out var owner)&&state.FeedStatuses.TryGetValue(owner,out var status)?status.Name:"Enkeltkilde";
-            var statusText=state.Retry.TryGetValue(e.Id,out var retry)?"Fejl: "+retry.Reason:p?"Publiceret":"Ikke publiceret";
+            var statusText=state.Retry.TryGetValue(e.Id,out var retry)?"Fejl: "+retry.Reason:p?(state.Unverified.Contains(e.Id)?"STRM skrevet – ikke afspilningstestet":"Publiceret"):e.Id.StartsWith("mp")?"Afventer STRM":"Afventer direkte medieadresse";
             return new CatalogRow(title,source,CategoryOf(e),KindOf(e),p,statusText);
         }).ToArray();
     }
@@ -51,7 +51,7 @@ internal partial class Engine{
     }
     static bool IsRateLimit(string error)=>error is "HTTP 429" or "HTTP 422";
     async Task FetchFeedsWithWorkers(Feed[] feeds,Settings cfg,CancellationToken ct){
-        var results=new ConcurrentDictionary<string,FeedFetch>();
+        var mergeGate=new object();
         var cooldowns=state.HostPause.ToDictionary(x=>x.Key,x=>x.Value,StringComparer.OrdinalIgnoreCase);
         message="Henter "+feeds.Length+" kataloger · maks. "+WorkerLimit(cfg.CatalogWorkers)+" workers";
         UpdateDashboard();
@@ -60,30 +60,33 @@ internal partial class Engine{
                 bool blocked=cooldowns.GetValueOrDefault(group.Key)>Now;
                 foreach(var feed in group){
                     token.ThrowIfCancellationRequested();
-                    if(blocked){results[feed.Id]=new(null,"Kilde på pause",true);continue;}
-                    Interlocked.Increment(ref activeCatalogWorkers);
-                    try{results[feed.Id]=new(await FeedCatalog.Read(feed,token),"");}
-                    catch(Exception ex) when(!token.IsCancellationRequested){var error=Error(ex);blocked=IsRateLimit(error);results[feed.Id]=new(null,error,false,blocked);}
-                    finally{Interlocked.Decrement(ref activeCatalogWorkers);}
+                    FeedFetch result;
+                    if(blocked)result=new(null,"Kilde på pause",true);
+                    else{
+                        Interlocked.Increment(ref activeCatalogWorkers);
+                        try{result=new(await FeedCatalog.Read(feed,token),"");}
+                        catch(Exception ex) when(!token.IsCancellationRequested){var error=Error(ex);blocked=IsRateLimit(error);result=new(null,error,false,blocked);}
+                        finally{Interlocked.Decrement(ref activeCatalogWorkers);}
+                    }
+                    lock(mergeGate){
+                        if(result.RateLimited)state.HostPause[Check(feed.Url).Host]=Now+1800;
+                        if(result.Items is {} items){
+                            foreach(var item in items){
+                                if(state.Catalog.TryGetValue(item.Id,out var old)){item.Checked=old.Url==item.Url?old.Checked:0;if(old.Url!=item.Url)state.Retry.Remove(item.Id);}
+                                else added++;
+                                state.Catalog[item.Id]=item;state.Owners[item.Id]=feed.Id;
+                            }
+                            state.FeedStatuses[feed.Id]=new(feed.Id,feed.Name,feed.Format,items.Count,Now,"OK");
+                            if(cfg.PublishDuringCatalog&&currentMode==RunMode.Normal)PublishCatalogEntries(cfg,items,token);
+                        }else{
+                            if(!result.Paused)failed++;
+                            last=result.Error;
+                            state.FeedStatuses[feed.Id]=new(feed.Id,feed.Name,feed.Format,state.Owners.Values.Count(x=>x==feed.Id),Now,result.Error);
+                        }
+                        Save();UpdateDashboard();
+                    }
                 }
             });
-        foreach(var feed in feeds){
-            var result=results[feed.Id];
-            if(result.RateLimited)state.HostPause[Check(feed.Url).Host]=Now+1800;
-            if(result.Items is {} items){
-                foreach(var item in items){
-                    if(state.Catalog.TryGetValue(item.Id,out var old)){item.Checked=old.Url==item.Url?old.Checked:0;if(old.Url!=item.Url)state.Retry.Remove(item.Id);}
-                    else added++;
-                    state.Catalog[item.Id]=item;state.Owners[item.Id]=feed.Id;
-                }
-                state.FeedStatuses[feed.Id]=new(feed.Id,feed.Name,feed.Format,items.Count,Now,"OK");
-            }else{
-                if(!result.Paused)failed++;
-                last=result.Error;
-                state.FeedStatuses[feed.Id]=new(feed.Id,feed.Name,feed.Format,state.Owners.Values.Count(x=>x==feed.Id),Now,result.Error);
-            }
-            Save();UpdateDashboard();
-        }
     }
     static async Task<DirectCheck> VerifyDirect(Entry entry,CancellationToken ct){
         string error="Ingen gyldig MP4-prøve.";
@@ -124,7 +127,7 @@ internal partial class Engine{
                 try{
                     if(result.Url==null)throw new InvalidDataException(result.Error);
                     Publish(cfg,entry,CategoryOf(entry),entry.Season,entry.Episode,result.Url,"");
-                    state.Retry.Remove(entry.Id);
+                    state.Retry.Remove(entry.Id);state.Unverified.Remove(entry.Id);
                 }catch(Exception ex) when(!ct.IsCancellationRequested){last=Error(ex);failed++;RememberFailure(entry,last);}
             }else last=result.Error;
             message=$"Registrerer {++i}/{items.Length} · {entry.Title} · {created} nye filer · {failed} fejl";

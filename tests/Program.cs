@@ -35,3 +35,19 @@ Check(assembly.GetName().Version?.ToString()=="0.6.0.0","Published DLL assembly 
 using(var resource=assembly.GetManifestResourceStream("WebKilder.web.html"))
 using(var reader=new StreamReader(resource??throw new Exception("Missing embedded web UI")))
     Check(reader.ReadToEnd().Contains("WebKilder · 0.6 beta"),"Embedded dashboard version");
+
+var direct=new Entry("mp123","Eksempel","2024","https://example.org/film.mp4");
+Check(Engine.IsDirectCatalogEntry(direct),"Direct catalog publication");
+Check(!Engine.IsDirectCatalogEntry(direct with{Url="https://example.org/title"}),"Web page not a direct media address");
+Check(!Engine.IsDirectCatalogEntry(direct with{Show=true}),"Series without episode stays in catalog");
+var fixture=Path.Combine(Path.GetTempPath(),"wk-"+Guid.NewGuid().ToString("N"));
+try{
+    var engine=new Engine(fixture);
+    var settings=new Settings{WriteNfo=true,Movies=true,Shows=true};
+    engine.PublishCatalogEntries(settings,new[]{direct,new Entry("mp456","Eksempelserie","","https://example.org/episode.mp4",true,Season:1,Episode:2)},CancellationToken.None);
+    Check(Directory.GetFiles(Path.Combine(fixture,"Bibliotek","Film"),"*.strm",SearchOption.AllDirectories).Length==1,"Actual movie STRM written");
+    Check(Directory.GetFiles(Path.Combine(fixture,"Bibliotek","Serier"),"*.strm",SearchOption.AllDirectories).Length==1,"Actual episode STRM written");
+    Check(File.ReadAllText(Directory.GetFiles(Path.Combine(fixture,"Bibliotek","Film"),"*.strm",SearchOption.AllDirectories)[0]).Trim()==direct.Url,"STRM contains supplied direct URL");
+    engine.PublishCatalogEntries(settings,new[]{direct},CancellationToken.None);
+    Check(Directory.GetFiles(Path.Combine(fixture,"Bibliotek","Film"),"*.strm",SearchOption.AllDirectories).Length==1,"Repeated catalog publication is idempotent");
+}finally{if(Directory.Exists(fixture))Directory.Delete(fixture,true);}

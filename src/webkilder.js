@@ -3,7 +3,7 @@ const p=document.querySelector('#wkPage');
 if(!p||p.dataset.bound)return;
 p.dataset.bound='yes';
 const el=k=>p.querySelector('#wk'+k),id='833e68cc-c10b-402d-9506-e86a55d4db23';
-const fields=['Source','Backups','Scan','External','LocalUrl','Movies','Shows','Other','ByGenre','Enabled','MoviesPath','ShowsPath','OtherPath','UseMultipleSources','CatalogSources','WriteNfo','CatalogWorkers','ImportWorkers'];
+const fields=['Source','Backups','Scan','External','LocalUrl','Movies','Shows','Other','ByGenre','Enabled','MoviesPath','ShowsPath','OtherPath','UseMultipleSources','CatalogSources','WriteNfo','CatalogWorkers','ImportWorkers','PublishDuringCatalog'];
 let config, selected=new Set(), categoryCounts=[], categoryMode='All', sourceRows=[];
 function readSourceRows(){
  sourceRows=el('CatalogSources').value.split(/\r?\n/).filter(Boolean).map(line=>{const [name,format,...rest]=line.split('|');return {name:(name||'').trim(),format:(format||'html').trim(),url:rest.join('|').trim()};});
@@ -104,6 +104,7 @@ async function status(){
  try{
  const raw=await request('Dashboard'), d=JSON.parse(raw);
  const data=normalize(d), s=normalize(data.snapshot), types=normalize(s.types), workers=normalize(data.workers);
+ renderRows('Audit',data.audit,x=>x.kind+' · '+x.path+' · '+(x.strmFiles??'?')+' STRM-filer · '+(x.writable===true?'Skrivbar':x.writable===false?'Ikke skrivbar':'Skriverettigheder ikke testet')+(x.error?' · '+x.error:''));
  el('Version').textContent='Brugerflade 0.6 · indlæst DLL '+(data.version||'ukendt');
  el('Cursor').textContent='Næste katalogside: '+s.section+' / '+s.nextPage+' · '+s.pagesInPass+' sider hentet i gennemgangen'+(s.catalogComplete?' · gennemgang afsluttet':'');
  el('Workers').textContent='Katalogworkers '+(workers.catalogActive??0)+' / '+(workers.catalogMax??1)+' · importworkers '+(workers.importActive??0)+' / '+(workers.importMax??1);
@@ -130,7 +131,7 @@ async function status(){
  const label=document.createElement('div');label.textContent=name;card.append(count,label);cards.append(card);
  }
  el('Progress').value=s.progress;el('RunState').textContent=s.running?s.mode+' …':'Ikke aktiv · seneste: '+s.mode;
- for(const action of ['Start','FullCatalog','ContinueCatalog','ImportMissing','SubtitleInventory','ResetCatalog'])el(action).disabled=s.running;
+ for(const action of ['Start','FullCatalog','ContinueCatalog','ImportMissing','SubtitleInventory','ResetCatalog','PublishCatalog','LibraryAudit'])el(action).disabled=s.running;
  el('Stop').disabled=!s.running;
  el('State').textContent=s.message;
  el('Folders').textContent=data.folderError||Object.entries(data.folders).map(([k,v])=>k+': '+v).join('\n');
@@ -157,7 +158,7 @@ el('Refresh').onclick=status;
 for(const action of ['Start','Stop'])el(action).onclick=async()=>{
  try{el('State').textContent=await request(action,{});await status();}catch{el('State').textContent='Kunne ikke udføre handlingen.';}
 };
-for(const action of ['FullCatalog','ContinueCatalog','ImportMissing','SubtitleInventory','ResetCatalog'])el(action).onclick=async()=>{
+for(const action of ['FullCatalog','ContinueCatalog','ImportMissing','SubtitleInventory','ResetCatalog','PublishCatalog','LibraryAudit'])el(action).onclick=async()=>{
  if(action==='ResetCatalog'&&!window.confirm('Nulstil katalogdatabasen? Der tages backup. Eksisterende mediefiler og afspilningsregistreringer bevares.'))return;
  try{await request('Run/'+action,{});await status();}catch{el('State').textContent='Handlingen kunne ikke startes. Gem indstillinger og kontrollér om en opgave allerede kører.';}
 };
