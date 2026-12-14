@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.8.4.0",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/Salvationdk/WebKilder/main/WebKilder-0.8.4.0.zip",
+        "checksum": "B8F374A8724703C42CC3C95AE37A8CBC",
+        "timestamp": "2026-12-14T20:16:43.735389+00:00",
+        "changelog": "HTTP 422 registreres som fejl på titlen. Importen fortsætter uden global pause."
+      },
+      {
         "version": "0.8.3.0",
         "targetAbi": "12.4.0.0",
         "sourceUrl": "https://raw.githubusercontent.com/Salvationdk/WebKilder/main/WebKilder-0.8.3.0.zip",
