@@ -20,13 +20,13 @@ internal partial class Engine {
     internal object GetIssues(string kind,int page){
         var s=dashboard!;
         return kind switch {
-            "pending"=>Page(s.Unpublished,page),
-            "subtitles"=>Page(s.PendingSubtitles,page),
-            "retry"=>Page(s.RetryQueue,page),
+            "pending"=>IssuePage(s.Unpublished,page),
+            "subtitles"=>IssuePage(s.PendingSubtitles,page),
+            "retry"=>IssuePage(s.RetryQueue,page),
             _=>throw new InvalidDataException("Ukendt oversigt.")
         };
     }
-    internal static object Page<T>(T[] items,int page){
+    internal static object IssuePage<T>(T[] items,int page){
         const int size=25;
         int pages=Math.Max(1,(items.Length+size-1)/size);
         page=Math.Clamp(page,1,pages);
