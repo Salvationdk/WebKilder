@@ -31,10 +31,10 @@ Check(!Engine.Eligible(RunMode.ImportMissing,0,null,true,1000000)&&Engine.Eligib
 var filtered=Engine.FilterCatalog(new[]{new CatalogRow("Test Film","Kilde","Drama","Film",false,"Ikke publiceret"),new CatalogRow("Test Serie","Kilde","Drama","Serie",false,"Ikke publiceret")},"Film","test");
 Check(filtered.Length==1&&filtered[0].Type=="Film","Catalog filters");
 var assembly=typeof(Plugin).Assembly;
-Check(assembly.GetName().Version?.ToString()=="0.7.0.0","Published DLL assembly version");
+Check(assembly.GetName().Version?.ToString()=="0.7.1.0","Published DLL assembly version");
 using(var resource=assembly.GetManifestResourceStream("WebKilder.web.html"))
 using(var reader=new StreamReader(resource??throw new Exception("Missing embedded web UI")))
-    Check(reader.ReadToEnd().Contains("WebKilder · 0.7 beta"),"Embedded dashboard version");
+    Check(reader.ReadToEnd().Contains("WebKilder · 0.7.1 beta"),"Embedded dashboard version");
 
 var direct=new Entry("mp123","Eksempel","2024","https://example.org/film.mp4");
 Check(Engine.IsDirectCatalogEntry(direct),"Direct catalog publication");
@@ -70,3 +70,9 @@ Check(Engine.ImportConcurrency(workerCfg,workerJobs)==3,"Manual worker ceiling")
 var big=Enumerable.Range(0,25).Select(n=>new Entry("mpF"+n,"Film","","https://example.org/a.mp4")).Concat(Enumerable.Range(0,25).Select(n=>new Entry("mpS"+n,"Serie","","https://example.org/b.mp4",true,Season:1,Episode:n+1))).ToArray();
 var fair=Engine.SelectFairBatch(big,workerCfg,_=>"One");
 Check(fair.Length==10&&fair.Count(e=>e.Show)==5,"Fair media-type batch");
+
+var publishCfg=new Settings{PublishDuringCatalog=true};
+Check(Engine.ShouldPublishDuringCatalog(publishCfg,RunMode.Normal)&&Engine.ShouldPublishDuringCatalog(publishCfg,RunMode.FullCatalog)&&Engine.ShouldPublishDuringCatalog(publishCfg,RunMode.ContinueCatalog),"Immediate publication on all catalog modes");
+publishCfg.PublishDuringCatalog=false;
+Check(!Engine.ShouldPublishDuringCatalog(publishCfg,RunMode.FullCatalog)&&!Engine.ShouldPublishDuringCatalog(publishCfg,RunMode.Normal),"Catalog-only opt-out");
+Check(!Engine.ShouldPublishDuringCatalog(new Settings{PublishDuringCatalog=true},RunMode.ResetCatalog),"Reset does not publish");

@@ -105,7 +105,8 @@ async function status(){
  const raw=await request('Dashboard'), d=JSON.parse(raw);
  const data=normalize(d), s=normalize(data.snapshot), types=normalize(s.types), workers=normalize(data.workers);
  renderRows('Audit',data.audit,x=>x.kind+' · '+x.path+' · '+(x.strmFiles??'?')+' STRM-filer · '+(x.writable===true?'Skrivbar':x.writable===false?'Ikke skrivbar':'Skriverettigheder ikke testet')+(x.error?' · '+x.error:''));
- el('Version').textContent='Brugerflade 0.7 · indlæst DLL '+(data.version||'ukendt');
+ el('Version').textContent='Brugerflade 0.7.1 · indlæst DLL '+(data.version||'ukendt');
+ el('Publication').textContent=(s.directCatalogCount??0)+' katalogposter med direkte MP4-adresse · '+(s.awaitingAddressCount??0)+' afventer direkte medieadresse · '+(s.created??0)+' nye STRM-filer i denne kørsel';
  el('Cursor').textContent='Næste katalogside: '+s.section+' / '+s.nextPage+' · '+s.pagesInPass+' sider hentet i gennemgangen'+(s.catalogComplete?' · gennemgang afsluttet':'');
  el('Workers').textContent='Katalogworkers '+(workers.catalogActive??0)+' / '+(workers.catalogMax??1)+' · importworkers '+(workers.importActive??0)+' / '+(workers.importMax??1)+' · globalt loft '+(workers.globalCap??24)+' · pr. domæne '+(workers.perHost??2);
  renderRows('Lanes',workers.lanes,x=>x.provider+' · '+x.lane+' · '+x.pending+' venter · '+x.active+' aktive · '+x.completed+' færdige · '+x.failed+' fejl · '+x.paused+' på pause');

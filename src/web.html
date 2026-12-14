@@ -1,13 +1,13 @@
 <div id="wkPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button">
 <div data-role="content"><div class="content-primary" style="max-width:48rem;margin:auto;padding:2em">
-<h1>WebKilder · 0.7 beta</h1>
+<h1>WebKilder · 0.7.1 beta</h1>
 <p id="wkVersion" role="status">Kontrollerer indlæst version …</p>
 <section aria-label="Synkroniseringsoverblik" style="margin-bottom:2em">
 <h2>Dashboard</h2>
 <div id="wkCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:.8em"></div>
 <p><progress id="wkProgress" max="100" value="0" style="width:100%"></progress></p>
 <p id="wkRunState" role="status"></p>
-<p id="wkCursor"></p><p id="wkWorkers"></p>
+<p id="wkCursor"></p><p id="wkPublication" role="status"></p><p id="wkWorkers"></p>
 <details open><summary>Worker-køer pr. udbyder</summary><div id="wkLanes" role="status"></div><small>Ventende og aktive titler i den aktuelle importgruppe, ikke hele kataloget.</small></details><p>Live TV / EPG: ikke understøttet i denne version.</p>
 <details><summary id="wkCatalogSummary">Alle katalogposter</summary>
 <label>Type <select id="wkCatalogFilter"><option value="">Alle</option><option>Film</option><option>Serie</option><option>Afsnit</option><option>Andet</option></select></label>
@@ -50,8 +50,8 @@
 <details><summary id="wkRetrySummary">Fejlede importer</summary><div id="wkRetry" style="max-height:24rem;overflow:auto"></div><div style="display:flex;align-items:center;gap:1em"><button type="button" id="wkRetryPrev">Forrige</button><span id="wkRetryPage"></span><button type="button" id="wkRetryNext">Næste</button></div><button type="button" is="emby-button" class="raised" id="wkRetryFailed">Prøv fejlede titler igen</button></details>
 <h2>3. Organisering</h2>
 <label><input type="checkbox" id="wkWriteNfo"> Opret NFO med kendt titel og år for nye kataloger</label>
-<p><label><input type="checkbox" id="wkPublishDuringCatalog"> Skriv direkte STRM-filer under normal katalogsynkronisering</label></p>
-<p>Direkte MP4-adresser kan publiceres straks uden forudgående afspilningstest. Poster uden medieadresse bliver i kataloget. Fuld kataloggennemgang og fortsæt katalog er kun katalogopgaver.</p>
+<p><label><input type="checkbox" id="wkPublishDuringCatalog"> Skriv direkte STRM-filer under alle kataloggennemgange</label></p>
+<p>Direkte MP4-adresser publiceres straks under normal, fuld og fortsat kataloggennemgang. Slå indstillingen fra for kun at registrere kataloget. En webside uden direkte medieadresse bliver i kataloget. Jellyfin anmodes om at scanne efter gemte ændringer under gennemgangen, hvis biblioteksscanning er aktiveret.</p>
 <p>Stier skal være synlige for Jellyfin-serveren. Tomme felter anvender standardmapperne.</p>
 <div id="wkAudit" role="status"></div>
 <button type="button" class="raised" is="emby-button" id="wkLibraryAudit">Kontrollér mapper og skriverettigheder</button>
@@ -95,4 +95,4 @@
 <button is="emby-button" class="raised" id="wkRefresh" type="button">Opdatér status</button></p>
 <pre id="wkState" style="white-space:pre-wrap;overflow-wrap:anywhere" role="status"></pre>
 </form></div></div>
-<script type="text/javascript" src="configurationpage?name=webkilder-070.js"></script></div>
+<script type="text/javascript" src="configurationpage?name=webkilder-071.js"></script></div>

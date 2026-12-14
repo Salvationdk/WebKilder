@@ -50,7 +50,7 @@ public sealed class Plugin : BasePlugin<Settings>, IHasWebPages, IDisposable {
     internal static Plugin Current=null!;
     public override string Name=>"WebKilder";
     public override Guid Id=>new("833e68cc-c10b-402d-9506-e86a55d4db23");
-    public IEnumerable<PluginPageInfo> GetPages()=>new[]{new PluginPageInfo{Name=Name,EmbeddedResourcePath="WebKilder.web.html",EnableInMainMenu=true},new PluginPageInfo{Name="webkilder.js",EmbeddedResourcePath="WebKilder.webkilder.js"},new PluginPageInfo{Name="webkilder-070.js",EmbeddedResourcePath="WebKilder.webkilder.js"},new PluginPageInfo{Name="WebKilder070",EmbeddedResourcePath="WebKilder.web.html"}};
+    public IEnumerable<PluginPageInfo> GetPages()=>new[]{new PluginPageInfo{Name=Name,EmbeddedResourcePath="WebKilder.web.html",EnableInMainMenu=true},new PluginPageInfo{Name="webkilder.js",EmbeddedResourcePath="WebKilder.webkilder.js"},new PluginPageInfo{Name="webkilder-071.js",EmbeddedResourcePath="WebKilder.webkilder.js"},new PluginPageInfo{Name="WebKilder071",EmbeddedResourcePath="WebKilder.web.html"}};
     internal string Root {get;}
     internal Engine Engine {get;}
     public Plugin(IApplicationPaths paths,IXmlSerializer xml):base(paths,xml){
@@ -71,7 +71,7 @@ public class SyncTask(ILibraryManager library):IScheduledTask {
 public class CatalogTask(ILibraryManager library):IScheduledTask {
     public string Name=>"WebKilder: fortsæt katalog";
     public string Key=>"WebKilderCatalog";
-    public string Description=>"Henter katalogposter uden afspilningstest eller import.";
+    public string Description=>"Henter katalogposter og skriver direkte STRM-filer, hvis publicering er aktiveret.";
     public string Category=>"WebKilder";
     public IEnumerable<TaskTriggerInfo> GetDefaultTriggers()=>[];
     public Task ExecuteAsync(IProgress<double> progress,CancellationToken token)=>Plugin.Current.Engine.Run(Plugin.Current.Configuration,library,progress,token,RunMode.ContinueCatalog);
@@ -88,7 +88,7 @@ public class ImportTask(ILibraryManager library):IScheduledTask {
 public class WebController(ILibraryManager library):ControllerBase {
     static Plugin P=>Plugin.Current;
     [HttpGet("Version")]
-    public IActionResult VersionInfo()=>Ok(new {version=typeof(Plugin).Assembly.GetName().Version?.ToString(),ui="0.7.0",dataRoot=P.Root});
+    public IActionResult VersionInfo()=>Ok(new {version=typeof(Plugin).Assembly.GetName().Version?.ToString(),ui="0.7.1",dataRoot=P.Root});
     [HttpPost("Run/{mode}")]
     public IActionResult RunOperation(string mode){
         if(!Enum.TryParse<RunMode>(mode,true,out var operation)||!Enum.IsDefined(operation)||int.TryParse(mode,out _))return BadRequest("Ukendt handling.");

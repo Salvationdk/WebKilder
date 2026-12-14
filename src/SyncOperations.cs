@@ -78,13 +78,13 @@ internal partial class Engine{
                                 state.Catalog[item.Id]=item;state.Owners[item.Id]=feed.Id;
                             }
                             state.FeedStatuses[feed.Id]=new(feed.Id,feed.Name,feed.Format,items.Count,Now,"OK");
-                            if(cfg.PublishDuringCatalog&&currentMode==RunMode.Normal)PublishCatalogEntries(cfg,items,token);
+                            if(ShouldPublishDuringCatalog(cfg,currentMode))PublishCatalogEntries(cfg,items,token);
                         }else{
                             if(!result.Paused)failed++;
                             last=result.Error;
                             state.FeedStatuses[feed.Id]=new(feed.Id,feed.Name,feed.Format,state.Owners.Values.Count(x=>x==feed.Id),Now,result.Error);
                         }
-                        Save();UpdateDashboard();
+                        Save();QueuePublicationScan(cfg);UpdateDashboard();
                     }
                 }
             });

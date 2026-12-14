@@ -102,7 +102,7 @@ internal partial class Engine {
                     else state.Catalog[item.Id]=item;
                 }else{state.Catalog[item.Id]=item;added++;}
             }
-            if(cfg.PublishDuringCatalog&&currentMode==RunMode.Normal)PublishCatalogEntries(cfg,result.Items,ct);
+            if(ShouldPublishDuringCatalog(cfg,currentMode))PublishCatalogEntries(cfg,result.Items.Select(x=>state.Catalog[x.Id]),ct);
             state.PagesInPass++;
             if(number<result.Total)state.Page++;
             else{
@@ -116,10 +116,10 @@ internal partial class Engine {
                         if(state.Seen.Contains(kv.Key)){kv.Value.Miss=0;continue;}
                         if(++kv.Value.Miss>=2){state.Catalog.Remove(kv.Key);removed++;}
                     }
-                    state.Seen.Clear();state.Section=0;state.CatalogComplete=true;Save();break;
+                    state.Seen.Clear();state.Section=0;state.CatalogComplete=true;Save();QueuePublicationScan(cfg);break;
                 }
             }
-            Save();UpdateDashboard();
+            Save();QueuePublicationScan(cfg);UpdateDashboard();
             if(!full&&i==0&&state.Catalog.Count<=20)break;
             await Task.Delay(1000,ct);
         }
@@ -199,7 +199,7 @@ internal partial class Engine {
         lock(gate){if(active!=null)return;active=CancellationTokenSource.CreateLinkedTokenSource(token);}
         var ct=active.Token;
         added=changed=removed=links=failed=created=0;last="";
-        currentMode=mode;laneStatus=[];catalogCapacity=1;importCapacity=1;started=DateTimeOffset.UtcNow; percent=0; UpdateDashboard();
+        currentMode=mode;laneStatus=[];catalogCapacity=1;importCapacity=1;publicationLibrary=library;queuedFileChanges=0;lastPublicationScan=0;started=DateTimeOffset.UtcNow; percent=0; UpdateDashboard();
         try{
             if(mode==RunMode.ResetCatalog){
                 Save();File.Copy(db,db+".catalog-backup-"+DateTime.UtcNow.ToString("yyyyMMddHHmmssfff"),false);
@@ -227,7 +227,7 @@ internal partial class Engine {
             }else if(fetchCatalog)await Catalog(cfg,ct,mode==RunMode.FullCatalog);
             Save();UpdateDashboard();
             if(catalogOnly){
-                if(last=="")last=state.CatalogComplete?"Kataloggennemgang afsluttet. Ingen afspilningstest.":"Katalog gemt. Fortsæt fra næste side.";
+                if(last=="")last=(state.CatalogComplete?"Kataloggennemgang afsluttet.":"Katalog gemt. Fortsæt fra næste side.")+(cfg.PublishDuringCatalog?$" · {created} nye STRM-filer.":" · Kun katalog. Ingen STRM-publicering.");
                 return;
             }
             if(state.Provider!=ConfiguredProvider(cfg)){last="Kør katalogsynkronisering for de gemte kilder først.";return;}
@@ -282,9 +282,9 @@ internal partial class Engine {
                 RefreshSubtitleOverview();
                 if(mode!=RunMode.LibraryAudit)AuditLibraries(cfg,false);
                 Save();
-                if(cfg.Scan&&created+changed>0)library?.QueueLibraryScan();
+                QueuePublicationScan(cfg,true);
             }catch(Exception ex){message+="\n"+Error(ex);}
-            lock(gate){active.Dispose();active=null;ClearActiveLanes();UpdateDashboard();}
+            lock(gate){active.Dispose();active=null;publicationLibrary=null;ClearActiveLanes();UpdateDashboard();}
         }
     }
 }
