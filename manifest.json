@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.6.0.0",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/Salvationdk/WebKilder/main/WebKilder-0.6.0.0.zip",
+        "checksum": "2504B27C761D517BB26FD3B01DCEE9C6",
+        "timestamp": "2026-12-14T16:07:02.617816Z",
+        "changelog": "Beta: katalogtyper, søgning, separate katalogopgaver, workers, direkte STRM-publicering under synkronisering og mappekontrol. CI-testet; serverintegration ikke verificeret."
+      },
+      {
         "version": "0.5.0.0",
         "targetAbi": "12.4.0.0",
         "sourceUrl": "https://raw.githubusercontent.com/Salvationdk/WebKilder/main/WebKilder-0.5.0.0.zip",
