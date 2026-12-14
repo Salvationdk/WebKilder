@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: e6ce9e89a3908d26c99c62c0a2a48b1abfecefde
+          ref: 29396e48995c28b01eb00ed00df2671e09fee336
           persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
@@ -29,12 +29,12 @@ jobs:
       - name: Package plugin
         run: |
           mkdir -p package
-          zip -j package/WebKilder-0.6.0.0.zip src/bin/Release/net10.0/WebKilder.dll
-          unzip -t package/WebKilder-0.6.0.0.zip
+          zip -j package/WebKilder-0.7.0.0.zip src/bin/Release/net10.0/WebKilder.dll
+          unzip -t package/WebKilder-0.7.0.0.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: webkilder-plugin-0.6.0.0
-          path: package/WebKilder-0.6.0.0.zip
+          name: webkilder-plugin-0.7.0.0
+          path: package/WebKilder-0.7.0.0.zip
           if-no-files-found: error
   publish:
     needs: build
@@ -47,13 +47,13 @@ jobs:
           ref: main
       - uses: actions/download-artifact@v4
         with:
-          name: webkilder-plugin-0.6.0.0
+          name: webkilder-plugin-0.7.0.0
           path: package
       - name: Update plugin catalog atomically
         run: |
           python - <<'PY'
           import datetime, hashlib, json, pathlib, shutil, zipfile
-          version = "0.6.0.0"
+          version = "0.7.0.0"
           name = f"WebKilder-{version}.zip"
           package = pathlib.Path("package", name)
           with zipfile.ZipFile(package) as z:
@@ -73,14 +73,14 @@ jobs:
               "sourceUrl": "https://raw.githubusercontent.com/Salvationdk/WebKilder/main/" + name,
               "checksum": checksum,
               "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00","Z"),
-              "changelog": "Beta: katalogtyper, søgning, separate katalogopgaver, workers, direkte STRM-publicering under synkronisering og mappekontrol. CI-testet; serverintegration ikke verificeret."
+              "changelog": "Beta: automatisk skalering, separate film- og serieworkers pr. udbyder, køstatistik og fælles domænegrænser. CI-testet; serverintegration ikke verificeret."
           })
           manifest.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n")
           PY
           git add manifest.json
-          if [ -f WebKilder-0.6.0.0.zip ]; then git add WebKilder-0.6.0.0.zip; fi
+          if [ -f WebKilder-0.7.0.0.zip ]; then git add WebKilder-0.7.0.0.zip; fi
           if git diff --cached --quiet; then exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Publish WebKilder 0.6.0.0 beta to Jellyfin catalog"
+          git commit -m "Publish WebKilder 0.7.0.0 beta to Jellyfin catalog"
           git push origin HEAD:main
