@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.4.0.0",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/Salvationdk/WebKilder/main/WebKilder-0.4.0.0.zip",
+        "checksum": "D8C341D7EA7CAAA6211657D641CB79BA",
+        "timestamp": "2026-12-14T15:39:20.580770Z",
+        "changelog": "Beta: dashboard, biblioteksmapper, kategorivælger, undertekstoversigt og katalogbeskyttelse. CI-testet; serverintegration ikke verificeret."
+      },
+      {
         "version": "0.2.0.0",
         "targetAbi": "12.4.0.0",
         "sourceUrl": "https://raw.githubusercontent.com/Salvationdk/WebKilder/main/WebKilder-0.2.0.0.zip",
