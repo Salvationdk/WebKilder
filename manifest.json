@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.8.2.0",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/Salvationdk/WebKilder/main/WebKilder-0.8.2.0.zip",
+        "checksum": "9CC28281E628C1BF6D1B2B7C495E107A",
+        "timestamp": "2026-12-14T19:51:33.431311+00:00",
+        "changelog": "Læser filmhenvisninger fra daddylive.at, vælger testet HLS-variant, retter testfilen og søger igen efter danske undertekster."
+      },
+      {
         "version": "0.8.1.0",
         "targetAbi": "12.4.0.0",
         "sourceUrl": "https://raw.githubusercontent.com/Salvationdk/WebKilder/main/WebKilder-0.8.1.0.zip",
