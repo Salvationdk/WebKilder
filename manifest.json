@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.5.0.0",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/Salvationdk/WebKilder/main/WebKilder-0.5.0.0.zip",
+        "checksum": "3596F26490EFD772F61F6D9E84D62619",
+        "timestamp": "2026-12-14T15:46:17.010110Z",
+        "changelog": "Beta: flere katalogkilder (HTML/M3U), paginerede oversigter, genforsøg, NFO og synkroniseringsinterval. CI-testet; serverintegration ikke verificeret."
+      },
+      {
         "version": "0.4.0.0",
         "targetAbi": "12.4.0.0",
         "sourceUrl": "https://raw.githubusercontent.com/Salvationdk/WebKilder/main/WebKilder-0.4.0.0.zip",
