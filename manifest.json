@@ -1,0 +1,20 @@
+[
+  {
+    "guid": "833e68cc-c10b-402d-9506-e86a55d4db23",
+    "name": "WebKilder",
+    "description": "WebKilder til Jellyfin 12.4. Film og serier i separate biblioteker. Indbygget C#-motor.",
+    "overview": "Film og serier fra webkilder · beta",
+    "owner": "Salvationdk",
+    "category": "General",
+    "versions": [
+      {
+        "version": "0.2.0.0",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/Salvationdk/WebKilder/main/WebKilder-0.2.0.0.zip",
+        "checksum": "6551026876762EA53D2808619C6E7A9C",
+        "timestamp": "2026-12-14T13:00:00Z",
+        "changelog": "Indbygget C#-motor, planlagte opgaver, kildeprøve, videokontrol, danske tekster og biblioteksscanning."
+      }
+    ]
+  }
+]
