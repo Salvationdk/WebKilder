@@ -3,7 +3,7 @@ const p=document.querySelector('#wkPage');
 if(!p||p.dataset.bound)return;
 p.dataset.bound='yes';
 const el=k=>p.querySelector('#wk'+k),id='833e68cc-c10b-402d-9506-e86a55d4db23';
-const fields=['Source','Backups','Scan','External','LocalUrl','Movies','Shows','Other','ByGenre','Enabled','MoviesPath','ShowsPath','OtherPath','UseMultipleSources','CatalogSources','WriteNfo'];
+const fields=['Source','Backups','Scan','External','LocalUrl','Movies','Shows','Other','ByGenre','Enabled','MoviesPath','ShowsPath','OtherPath','UseMultipleSources','CatalogSources','WriteNfo','CatalogWorkers','ImportWorkers'];
 let config, selected=new Set(), categoryCounts=[], categoryMode='All', sourceRows=[];
 function readSourceRows(){
  sourceRows=el('CatalogSources').value.split(/\r?\n/).filter(Boolean).map(line=>{const [name,format,...rest]=line.split('|');return {name:(name||'').trim(),format:(format||'html').trim(),url:rest.join('|').trim()};});
@@ -75,6 +75,7 @@ async function request(path,data){
  return r.text();
 }
 const issues={
+ Catalog:{kind:'catalog',page:1,total:0,format:x=>x.type+' · '+x.title+' · '+x.source+' · '+x.category+' · '+x.status},
  Pending:{kind:'pending',page:1,total:0,format:x=>x.title+' · '+x.source+' · '+x.category},
  Missing:{kind:'subtitles',page:1,total:0,format:x=>x.title+' · siden '+new Date(x.firstSeen*1000).toLocaleDateString('da-DK')},
  Retry:{kind:'retry',page:1,total:0,format:x=>x.title+' · '+x.reason+' · forsøg '+x.attempts+' · næste '+new Date(x.nextAttempt*1000).toLocaleString('da-DK')}
@@ -87,7 +88,8 @@ function showPage(key,rows,page,pages,total){
 }
 async function loadIssue(key,page){
  try{
-  const result=normalize(JSON.parse(await request('Issues?kind='+issues[key].kind+'&page='+page)));
+  const filter=key==='Catalog'?'&type='+encodeURIComponent(el('CatalogFilter').value)+'&query='+encodeURIComponent(el('CatalogQuery').value):'';
+  const result=normalize(JSON.parse(await request('Issues?kind='+issues[key].kind+'&page='+page+filter)));
   showPage(key,result.items,result.page,result.pages,result.total);
  }catch{el(key+'Page').textContent='Kunne ikke hente siden';}
 }
@@ -95,10 +97,20 @@ for(const key of Object.keys(issues)){
  el(key+'Prev').onclick=()=>loadIssue(key,issues[key].page-1);
  el(key+'Next').onclick=()=>loadIssue(key,issues[key].page+1);
 }
+el('CatalogSearch').onclick=()=>loadIssue('Catalog',1);
+el('CatalogFilter').onchange=()=>loadIssue('Catalog',1);
+el('CatalogQuery').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();loadIssue('Catalog',1);}};
 async function status(){
  try{
  const raw=await request('Dashboard'), d=JSON.parse(raw);
- const data=normalize(d), s=normalize(data.snapshot);
+ const data=normalize(d), s=normalize(data.snapshot), types=normalize(s.types), workers=normalize(data.workers);
+ el('Version').textContent='Brugerflade 0.6 · indlæst DLL '+(data.version||'ukendt');
+ el('Cursor').textContent='Næste katalogside: '+s.section+' / '+s.nextPage+' · '+s.pagesInPass+' sider hentet i gennemgangen'+(s.catalogComplete?' · gennemgang afsluttet':'');
+ el('Workers').textContent='Katalogworkers '+(workers.catalogActive??0)+' / '+(workers.catalogMax??1)+' · importworkers '+(workers.importActive??0)+' / '+(workers.importMax??1);
+ const total=(types.films||0)+(types.series||0)+(types.episodes||0)+(types.other||0);
+ el('CatalogSummary').textContent='Alle katalogposter ('+total+')';
+ if(!el('CatalogFilter').value&&!el('CatalogQuery').value.trim()&&issues.Catalog.page===1)showPage('Catalog',s.catalog,1,Math.max(1,Math.ceil(total/25)),total);
+ else if(!el('CatalogFilter').value&&!el('CatalogQuery').value.trim()&&total!==issues.Catalog.total)await loadIssue('Catalog',issues.Catalog.page);
  const next=(s.categories||[]).map(normalize);
  if(JSON.stringify(next)!==JSON.stringify(categoryCounts)){categoryCounts=next;renderCategories();}
  const sub=normalize(s.subtitles);el('SubtitleStatus').textContent=(sub.local??0)+' registrerede filer med lokal dansk tekst · '+(sub.notVerified??0)+' uden verificeret lokal tekst · '+(sub.unavailable??0)+' utilgængelige filer. Indlejrede tekster er ikke medregnet.';
@@ -112,13 +124,14 @@ async function status(){
  el('RetrySummary').textContent='Fejlede importer: '+(s.retryCount??0);
  el('RetryFailed').disabled=s.running||!s.retryCount;
  const cards=el('Cards');cards.replaceChildren();
- for(const [name,n] of [['Film',s.films],['Serier',s.series],['Andet',s.other],['Registrerede STRM',s.published],['Nye filer',s.created],['Fejl',s.failed]]){
+ for(const [name,n] of [['Film',types.films],['Serieposter',types.series],['Afsnitsposter',types.episodes],['Andet',types.other],['Registrerede STRM',s.published],['Nye filer',s.created],['Fejl',s.failed]]){
  const card=document.createElement('div');card.style.cssText='padding:1em;border:1px solid currentColor;border-radius:.5em';
  const count=document.createElement('strong');count.style.fontSize='1.8em';count.textContent=n;
  const label=document.createElement('div');label.textContent=name;card.append(count,label);cards.append(card);
  }
- el('Progress').value=s.progress;el('RunState').textContent=s.running?'Synkroniserer …':'Ikke aktiv';
- el('Start').disabled=s.running;el('Stop').disabled=!s.running;
+ el('Progress').value=s.progress;el('RunState').textContent=s.running?s.mode+' …':'Ikke aktiv · seneste: '+s.mode;
+ for(const action of ['Start','FullCatalog','ContinueCatalog','ImportMissing','SubtitleInventory','ResetCatalog'])el(action).disabled=s.running;
+ el('Stop').disabled=!s.running;
  el('State').textContent=s.message;
  el('Folders').textContent=data.folderError||Object.entries(data.folders).map(([k,v])=>k+': '+v).join('\n');
  const history=el('History');history.replaceChildren();
@@ -142,14 +155,18 @@ el('Probe').onclick=async()=>{
 };
 el('Refresh').onclick=status;
 for(const action of ['Start','Stop'])el(action).onclick=async()=>{
- try{el('State').textContent=await request(action,{});}catch{el('State').textContent='Kunne ikke udføre handlingen.';}
+ try{el('State').textContent=await request(action,{});await status();}catch{el('State').textContent='Kunne ikke udføre handlingen.';}
+};
+for(const action of ['FullCatalog','ContinueCatalog','ImportMissing','SubtitleInventory','ResetCatalog'])el(action).onclick=async()=>{
+ if(action==='ResetCatalog'&&!window.confirm('Nulstil katalogdatabasen? Der tages backup. Eksisterende mediefiler og afspilningsregistreringer bevares.'))return;
+ try{await request('Run/'+action,{});await status();}catch{el('State').textContent='Handlingen kunne ikke startes. Gem indstillinger og kontrollér om en opgave allerede kører.';}
 };
 let timer;
 function poll(){clearInterval(timer);timer=setInterval(()=>{if(!p.isConnected)clearInterval(timer);else status();},8000);}
 p.addEventListener('pagehide',()=>clearInterval(timer));p.addEventListener('pageshow',poll);poll();
 el('Form').onsubmit=async e=>{
  e.preventDefault();if(!config)return;saveSourceRows();
- for(const k of fields){const field=el(k);config[k in config?k:k[0].toLowerCase()+k.slice(1)]=field.type==='checkbox'?field.checked:field.value.trim();}
+ for(const k of fields){const field=el(k);config[k in config?k:k[0].toLowerCase()+k.slice(1)]=field.type==='checkbox'?field.checked:['CatalogWorkers','ImportWorkers'].includes(k)?Number(field.value):field.value.trim();}
  for(const [key,value] of Object.entries({CategoryMode:categoryMode,SelectedCategories:[...selected],Filter:''}))config[key in config?key:key[0].toLowerCase()+key.slice(1)]=value;
  try{await ApiClient.updatePluginConfiguration(id,config);el('Info').textContent='Gemt';await status();}
  catch{el('Info').textContent='Kunne ikke gemme.';}

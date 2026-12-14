@@ -1,11 +1,20 @@
 <div id="wkPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button">
 <div data-role="content"><div class="content-primary" style="max-width:48rem;margin:auto;padding:2em">
-<h1>WebKilder · 0.5 beta</h1>
+<h1>WebKilder · 0.6 beta</h1>
+<p id="wkVersion" role="status">Kontrollerer indlæst version …</p>
 <section aria-label="Synkroniseringsoverblik" style="margin-bottom:2em">
 <h2>Dashboard</h2>
 <div id="wkCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:.8em"></div>
 <p><progress id="wkProgress" max="100" value="0" style="width:100%"></progress></p>
 <p id="wkRunState" role="status"></p>
+<p id="wkCursor"></p><p id="wkWorkers"></p><p>Live TV / EPG: ikke understøttet i denne version.</p>
+<details><summary id="wkCatalogSummary">Alle katalogposter</summary>
+<label>Type <select id="wkCatalogFilter"><option value="">Alle</option><option>Film</option><option>Serie</option><option>Afsnit</option><option>Andet</option></select></label>
+<input id="wkCatalogQuery" placeholder="Søg titel eller kilde" aria-label="Søg i katalog">
+<button type="button" id="wkCatalogSearch">Søg</button>
+<div id="wkCatalog" style="max-height:24rem;overflow:auto"></div>
+<div style="display:flex;align-items:center;gap:1em"><button type="button" id="wkCatalogPrev">Forrige</button><span id="wkCatalogPage"></span><button type="button" id="wkCatalogNext">Næste</button></div>
+</details>
 <details><summary>Seneste synkroniseringer</summary><div id="wkHistory"></div></details>
 </section>
 <form id="wkForm">
@@ -52,13 +61,22 @@
 <p><label><input type="checkbox" id="wkScan"> Scan Jellyfin-biblioteker efter ændringer</label></p>
 <input is="emby-input" type="url" required id="wkLocalUrl" label="Jellyfins lokale HTTP-adresse inkl. eventuel basissti" placeholder="http://127.0.0.1:8096">
 <label><input type="checkbox" id="wkEnabled"> Aktivér automatisk import</label>
+<h3>Workers</h3>
+<p>Flere kataloger kan hentes og valideres samtidigt. Maks. én aktiv forespørgsel pr. domæne i multikilde-tilstand. Den tidligere enkeltkilde bruger fortsat én worker.</p>
+<label>Katalogworkers <select id="wkCatalogWorkers"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+<label>Importworkers <select id="wkImportWorkers"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
 <p>Synkroniseringsinterval (ændrer kun WebKilders egen planlagte opgave)</p>
 <select id="wkInterval"><option value="30">30 min.</option><option value="60">1 time</option><option value="180">3 timer</option><option value="360">6 timer</option><option value="720">12 timer</option><option value="1440">24 timer</option></select>
 <button is="emby-button" type="button" class="raised" id="wkApplyInterval">Anvend interval</button><p id="wkSchedule" role="status"></p>
 <p><button is="emby-button" class="raised button-submit" type="submit">Gem valg</button>
-<button is="emby-button" type="button" class="raised" id="wkStart">Synkronisér nu</button>
+<button is="emby-button" type="button" class="raised" id="wkStart">Normal synkronisering</button>
+<button is="emby-button" type="button" class="raised" id="wkFullCatalog">Fuld kataloggennemgang fra side 1</button>
+<button is="emby-button" type="button" class="raised" id="wkContinueCatalog">Fortsæt katalog</button>
+<button is="emby-button" type="button" class="raised" id="wkImportMissing">Importér manglende</button>
+<button is="emby-button" type="button" class="raised" id="wkSubtitleInventory">Opdatér undertekstoversigt</button>
+<button is="emby-button" type="button" class="raised" id="wkResetCatalog">Nulstil kun kataloget</button>
 <button is="emby-button" type="button" class="raised" id="wkStop">Stop</button>
 <button is="emby-button" class="raised" id="wkRefresh" type="button">Opdatér status</button></p>
 <pre id="wkState" style="white-space:pre-wrap;overflow-wrap:anywhere" role="status"></pre>
 </form></div></div>
-<script type="text/javascript" src="configurationpage?name=webkilder.js"></script></div>
+<script type="text/javascript" src="configurationpage?name=webkilder-060.js"></script></div>

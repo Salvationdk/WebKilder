@@ -13,6 +13,9 @@ internal class State {
     public HashSet<string> Seen {get;set;}=[];
     public int Section {get;set;}
     public int Page {get;set;}=1;
+    public bool CatalogComplete {get;set;}
+    public int PagesInPass {get;set;}
+    public Dictionary<string,long> HostPause {get;set;}=new(StringComparer.OrdinalIgnoreCase);
     public string Preferences {get;set;}="";
     public string Provider {get;set;}="";
     public string Summary {get;set;}="Klar. Vælg en kilde og gem.";
@@ -42,7 +45,11 @@ internal partial class Engine {
         UpdateDashboard();
     }
     public void Stop(){lock(gate)active?.Cancel();}
-    public string Status()=>message+"\nBiblioteksrod\n"+root;
+    public string Status(){
+        var s=dashboard;
+        return message+(s==null?"":$"\nKatalogtyper: {s.Types.Films} film · {s.Types.Series} serieposter · {s.Types.Episodes} afsnit · {s.Types.Other} andet · Live TV ikke understøttet")
+            +"\nBiblioteksrod\n"+root;
+    }
     static long Now=>DateTimeOffset.UtcNow.ToUnixTimeSeconds();
     static void Write(string file,string text){
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -58,12 +65,12 @@ internal partial class Engine {
         "comedy"=>"Komedie","crime"=>"Krimi","adventure"=>"Eventyr","family"=>"Familie","horror"=>"Gyser","science fiction"=>"Sci-fi","romance"=>"Romantik","documentary"=>"Dokumentar",""=>"Øvrige",_=>genre.Trim()};
     int added,changed,removed,links,failed,created;
     string last="";
-    async Task Catalog(Settings cfg,CancellationToken ct){
+    async Task Catalog(Settings cfg,CancellationToken ct,bool full=false){
         var primary=Check(cfg.Source.Trim());
         var flix=Flix(primary);
         var provider=flix?"flix":Hash(primary.AbsoluteUri);
         if(provider!=state.Provider){
-            state.Section=0;state.Page=1;state.Seen.Clear();state.Provider=provider;
+            ResetCursor(state);state.Provider=provider;
             state.Catalog.Clear();state.Checks.Clear();state.Retry.Clear();state.Owners.Clear();state.FeedStatuses.Clear();state.Pause=0;
         }
         var prefs=Hash(JsonSerializer.Serialize(new{cfg.Filter,cfg.CategoryMode,cfg.SelectedCategories,cfg.External,cfg.LocalUrl,cfg.MoviesPath,cfg.ShowsPath,cfg.OtherPath,cfg.Movies,cfg.Shows,cfg.Other,cfg.ByGenre}));
@@ -72,13 +79,17 @@ internal partial class Engine {
             state.Checks.Clear();state.Preferences=prefs;
         }
         var mirrors=new[]{cfg.Source}.Concat((cfg.Backups??"").Split(',',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).Where(b=>flix&&Flix(Check(b)))).Distinct().Take(5).ToList();
-        for(int i=0;i<24;i++){
+        if(state.Section==0&&state.Page==1&&state.Seen.Count==0){state.CatalogComplete=false;state.PagesInPass=0;}
+        for(int i=0;i<(full?12000:24);i++){
+            ct.ThrowIfCancellationRequested();
             int section=state.Section,number=state.Page;
-            message=$"Henter katalog · {Sections[section]} side {number} · {state.Catalog.Count} titler";
+            message=$"Henter katalog · {SectionLabel(section)} · side {number} · {state.Catalog.Count} titler";UpdateDashboard();
             PageData? result=null;
             foreach(var site in mirrors){
+                Interlocked.Increment(ref activeCatalogWorkers);
                 try{result=await Page(site,section,number,ct);break;}
                 catch(Exception e) when(!ct.IsCancellationRequested){last=Error(e);}
+                finally{Interlocked.Decrement(ref activeCatalogWorkers);}
             }
             if(result==null){failed++;break;}
             foreach(var item in result.Items){
@@ -90,6 +101,7 @@ internal partial class Engine {
                     else state.Catalog[item.Id]=item;
                 }else{state.Catalog[item.Id]=item;added++;}
             }
+            state.PagesInPass++;
             if(number<result.Total)state.Page++;
             else{
                 state.Page=1;
@@ -102,11 +114,11 @@ internal partial class Engine {
                         if(state.Seen.Contains(kv.Key)){kv.Value.Miss=0;continue;}
                         if(++kv.Value.Miss>=2){state.Catalog.Remove(kv.Key);removed++;}
                     }
-                    state.Seen.Clear();state.Section=0;break;
+                    state.Seen.Clear();state.Section=0;state.CatalogComplete=true;Save();break;
                 }
             }
-            UpdateDashboard();
-            if(i==0&&state.Catalog.Count<=20)break;
+            Save();UpdateDashboard();
+            if(!full&&i==0&&state.Catalog.Count<=20)break;
             await Task.Delay(1000,ct);
         }
     }
@@ -180,31 +192,51 @@ internal partial class Engine {
             if(e.Show)await Task.Delay(1000,ct);
         }
     }
-    public async Task Run(Settings cfg,ILibraryManager? library,IProgress<double>? progress,CancellationToken token,bool retryOnly=false){
-        if(!cfg.Enabled){message="Import er slået fra.";return;}
+    public async Task Run(Settings cfg,ILibraryManager? library,IProgress<double>? progress,CancellationToken token,RunMode mode=RunMode.Normal){
+        if(!cfg.Enabled&&mode is not (RunMode.ResetCatalog or RunMode.SubtitleInventory)){message="Import er slået fra.";return;}
         lock(gate){if(active!=null)return;active=CancellationTokenSource.CreateLinkedTokenSource(token);}
         var ct=active.Token;
         added=changed=removed=links=failed=created=0;last="";
-        started=DateTimeOffset.UtcNow; percent=0; UpdateDashboard();
+        currentMode=mode;started=DateTimeOffset.UtcNow; percent=0; UpdateDashboard();
         try{
-            if(!Uri.TryCreate(cfg.LocalUrl,UriKind.Absolute,out var local)||local.Scheme!="http"||local.Host!="127.0.0.1"||local.UserInfo!=""||local.Query!=""||local.Fragment!="")throw new InvalidDataException("Angiv Jellyfins lokale HTTP-adresse med 127.0.0.1.");
-            var prefix=local.AbsoluteUri.TrimEnd('/')+"/WebKilder/Play/";
-            var folders=LibraryFolders(cfg);
-            foreach(var folder in folders.Values)Directory.CreateDirectory(folder);
-            if(cfg.UseMultipleSources){
+            if(mode==RunMode.ResetCatalog){
+                Save();File.Copy(db,db+".catalog-backup-"+DateTime.UtcNow.ToString("yyyyMMddHHmmssfff"),false);
+                ResetCursor(state);state.Catalog.Clear();state.Owners.Clear();state.FeedStatuses.Clear();state.Retry.Clear();state.Checks.Clear();
+                last="Katalog nulstillet. Biblioteksfiler og afspilningsregistreringer bevaret.";return;
+            }
+            if(mode==RunMode.SubtitleInventory){last="Undertekstoversigt opdateret.";return;}
+            var catalogOnly=mode is RunMode.FullCatalog or RunMode.ContinueCatalog;
+            var fetchCatalog=mode==RunMode.Normal||catalogOnly;
+            if(mode==RunMode.FullCatalog)ResetCursor(state);
+            if(fetchCatalog&&cfg.UseMultipleSources){
                 var feeds=FeedCatalog.ParseSources(cfg.CatalogSources);
                 if(state.Provider!="multi-v1"){
                     state.Provider="multi-v1";state.Catalog.Clear();state.Owners.Clear();state.Retry.Clear();
-                    state.Seen.Clear();state.Checks.Clear();state.Section=0;state.Page=1;state.Pause=0;
+                    state.Checks.Clear();ResetCursor(state);state.Pause=0;
                 }
-                if(!retryOnly)await SyncFeeds(cfg,feeds,ct);
-            }else await Catalog(cfg,ct);
-            Save(); UpdateDashboard();
+                await SyncFeeds(cfg,feeds,ct);
+                state.CatalogComplete=state.FeedStatuses.Count==feeds.Length&&state.FeedStatuses.Values.All(x=>x.State=="OK");
+            }else if(fetchCatalog)await Catalog(cfg,ct,mode==RunMode.FullCatalog);
+            Save();UpdateDashboard();
+            if(catalogOnly){
+                if(last=="")last=state.CatalogComplete?"Kataloggennemgang afsluttet. Ingen afspilningstest.":"Katalog gemt. Fortsæt fra næste side.";
+                return;
+            }
+            if(state.Provider!=ConfiguredProvider(cfg)){last="Kør katalogsynkronisering for de gemte kilder først.";return;}
+            if(!Uri.TryCreate(cfg.LocalUrl,UriKind.Absolute,out var local)||local.Scheme!="http"||local.Host!="127.0.0.1"||local.UserInfo!=""||local.Query!=""||local.Fragment!="")throw new InvalidDataException("Angiv Jellyfins lokale HTTP-adresse med 127.0.0.1.");
+            var prefix=local.AbsoluteUri.TrimEnd('/')+"/WebKilder/Play/";
+            foreach(var folder in LibraryFolders(cfg).Values)Directory.CreateDirectory(folder);
             var allowed=cfg.UseMultipleSources?FeedCatalog.ParseSources(cfg.CatalogSources).Select(x=>x.Id).ToHashSet():null;
+            var published=state.Paths.Keys.Select(k=>k.Split('-',2)[0]).ToHashSet(StringComparer.Ordinal);
             var items=state.Catalog.Values.Where(e=>(e.Show?cfg.Shows:e.Other?cfg.Other:cfg.Movies)
-                &&(!cfg.UseMultipleSources||state.Owners.TryGetValue(e.Id,out var owner)&&allowed!.Contains(owner))
-                &&(cfg.UseMultipleSources?(retryOnly?state.Retry.ContainsKey(e.Id):state.Retry.TryGetValue(e.Id,out var retry)?retry.NextAttempt<=Now:e.Checked<Now-604800):e.Checked<Now-604800))
-                .OrderBy(e=>cfg.UseMultipleSources&&state.Retry.TryGetValue(e.Id,out var retry)?retry.NextAttempt:e.Checked).Take(25).ToArray();
+                &&(!cfg.UseMultipleSources||state.Owners.TryGetValue(e.Id,out var owner)&&allowed!.Contains(owner)&&Matches(CategoryOf(e),cfg))
+                &&Eligible(mode,e.Checked,state.Retry.GetValueOrDefault(e.Id),published.Contains(e.Id),Now))
+                .OrderBy(e=>state.Retry.TryGetValue(e.Id,out var retry)?retry.NextAttempt:e.Checked).Take(25).ToArray();
+            if(items.Length==0){last="Ingen titler klar til denne handling.";return;}
+            if(cfg.UseMultipleSources){
+                await ImportDirectWorkers(items,cfg,progress,ct);
+                percent=100;progress?.Report(100);return;
+            }
             int i=0,rejections=0;
             foreach(var e in items){
                 ct.ThrowIfCancellationRequested();
@@ -212,12 +244,18 @@ internal partial class Engine {
                 message=$"Tester {++i}/{items.Length} · {e.Title}\n{state.Catalog.Count} i kataloget · {created} nye filer · {failed} fejl";
                 percent=100d*i/(items.Length+1); progress?.Report(percent); UpdateDashboard();
                 e.Checked=Now;
-                try{await Import(e,cfg,prefix,ct);rejections=0;if(cfg.UseMultipleSources)state.Retry.Remove(e.Id);}
+                Interlocked.Increment(ref activeImportWorkers);
+                try{
+                    int priorFailed=failed;
+                    await Import(e,cfg,prefix,ct);rejections=0;
+                    if(failed>priorFailed)RememberFailure(e,last);else state.Retry.Remove(e.Id);
+                }
                 catch(OperationCanceledException) when(ct.IsCancellationRequested){e.Checked=0;throw;}
                 catch(Exception ex) when(!ct.IsCancellationRequested){
-                    last=Error(ex);failed++;e.Checked=Now-601200;if(cfg.UseMultipleSources)RememberFailure(e,last);
+                    last=Error(ex);failed++;e.Checked=Now-601200;RememberFailure(e,last);
                     if(last=="HTTP 422"&&++rejections>=2){state.Pause=Now+1800;last="HTTP 422 · pause i 30 minutter";break;}
                 }
+                finally{Interlocked.Decrement(ref activeImportWorkers);}
                 if(i%5==0)Save();
                 await Task.Delay(1500,ct);
             }
@@ -226,7 +264,7 @@ internal partial class Engine {
         catch(Exception e){last=Error(e);failed++;}
         finally{
             try{
-                message=state.Summary=$"{DateTime.Now:g} · {(ct.IsCancellationRequested?"Stoppet":"Afsluttet")}\nKatalog {state.Catalog.Count} · tilføjet {added} · fjernet {removed} · nye links {links}\nBibliotek {state.Paths.Count} · nye filer {created} · opdateret {changed} · fejl {failed}\n{last}";
+                message=state.Summary=$"{DateTime.Now:g} · {ModeLabel(mode)} · {(ct.IsCancellationRequested?"Stoppet":failed>0?"Afsluttet med fejl":"Afsluttet")}\nKatalog {state.Catalog.Count} · tilføjet {added} · fjernet {removed} · nye links {links}\nBibliotek {state.Paths.Count} · nye filer {created} · opdateret {changed} · fejl {failed}\n{last}";
                 state.History.Insert(0,new SyncReport(started,DateTimeOffset.UtcNow,ct.IsCancellationRequested,added,removed,created,changed,failed));
                 if(state.History.Count>10)state.History.RemoveRange(10,state.History.Count-10);
                 RefreshSubtitleOverview();

@@ -18,3 +18,20 @@ var rows=FeedCatalog.ParseM3u(new Uri("https://example.org/catalog"),"#EXTM3U\n#
 Check(rows.Count==2&&rows[1].Show&&rows[1].Season==1&&rows[1].Episode==2,"M3U catalog and same-host restriction");
 Check(Engine.RetryDelay(1)==3600&&Engine.RetryDelay(100)==86400,"Bounded retry backoff");
 Check(Engine.BuildNfo(new Entry("mp123","A & B","2024","https://example.org/x.mp4")).Element("title")?.Value=="A & B","NFO uses known metadata and escapes XML");
+
+Check(Engine.WorkerLimit(-1)==1&&Engine.WorkerLimit(10)==4,"Worker bounds");
+var cursor=new State{Section=3,Page=51,PagesInPass=80,CatalogComplete=true};cursor.Seen.Add("x");cursor.Paths["x"]="Film/x.strm";
+Engine.ResetCursor(cursor);
+Check(cursor.Section==0&&cursor.Page==1&&cursor.Seen.Count==0&&!cursor.CatalogComplete&&cursor.Paths.Count==1,"Reset cursor preserves published paths");
+var counts=Engine.CountTypes(new[]{new Entry("1","Film","","https://example.org/a"),new Entry("2","Series","","https://example.org/b",true),new Entry("3","Episode","","https://example.org/c",true,Season:1,Episode:2),new Entry("4","Other","","https://example.org/d",Other:true)});
+Check(counts.Films==1&&counts.Series==1&&counts.Episodes==1&&counts.Other==1,"Catalog type breakdown");
+var fail=new RetryEntry("1","Film",1,100,"HTTP 429");
+Check(!Engine.Eligible(RunMode.RetryFailed,0,fail,false,99)&&Engine.Eligible(RunMode.RetryFailed,0,fail,false,100),"Retry respects next attempt");
+Check(!Engine.Eligible(RunMode.ImportMissing,0,null,true,1000000)&&Engine.Eligible(RunMode.ImportMissing,0,null,false,1000000),"Missing import excludes published entries");
+var filtered=Engine.FilterCatalog(new[]{new CatalogRow("Test Film","Kilde","Drama","Film",false,"Ikke publiceret"),new CatalogRow("Test Serie","Kilde","Drama","Serie",false,"Ikke publiceret")},"Film","test");
+Check(filtered.Length==1&&filtered[0].Type=="Film","Catalog filters");
+var assembly=typeof(Plugin).Assembly;
+Check(assembly.GetName().Version?.ToString()=="0.6.0.0","Published DLL assembly version");
+using(var resource=assembly.GetManifestResourceStream("WebKilder.web.html"))
+using(var reader=new StreamReader(resource??throw new Exception("Missing embedded web UI")))
+    Check(reader.ReadToEnd().Contains("WebKilder · 0.6 beta"),"Embedded dashboard version");

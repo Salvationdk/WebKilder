@@ -32,6 +32,8 @@ public class Settings : BasePluginConfiguration {
     public bool UseMultipleSources {get;set;}
     public string CatalogSources {get;set;}="";
     public bool WriteNfo {get;set;}=true;
+    public int CatalogWorkers {get;set;}=2;
+    public int ImportWorkers {get;set;}=3;
     public string MoviesPath {get;set;}="";
     public string ShowsPath {get;set;}="";
     public string OtherPath {get;set;}="";
@@ -40,7 +42,7 @@ public sealed class Plugin : BasePlugin<Settings>, IHasWebPages, IDisposable {
     internal static Plugin Current=null!;
     public override string Name=>"WebKilder";
     public override Guid Id=>new("833e68cc-c10b-402d-9506-e86a55d4db23");
-    public IEnumerable<PluginPageInfo> GetPages()=>new[]{new PluginPageInfo{Name=Name,EmbeddedResourcePath="WebKilder.web.html",EnableInMainMenu=true},new PluginPageInfo{Name="webkilder.js",EmbeddedResourcePath="WebKilder.webkilder.js"}};
+    public IEnumerable<PluginPageInfo> GetPages()=>new[]{new PluginPageInfo{Name=Name,EmbeddedResourcePath="WebKilder.web.html",EnableInMainMenu=true},new PluginPageInfo{Name="webkilder.js",EmbeddedResourcePath="WebKilder.webkilder.js"},new PluginPageInfo{Name="webkilder-060.js",EmbeddedResourcePath="WebKilder.webkilder.js"},new PluginPageInfo{Name="WebKilder060",EmbeddedResourcePath="WebKilder.web.html"}};
     internal string Root {get;}
     internal Engine Engine {get;}
     public Plugin(IApplicationPaths paths,IXmlSerializer xml):base(paths,xml){
@@ -58,21 +60,46 @@ public class SyncTask(ILibraryManager library):IScheduledTask {
     public IEnumerable<TaskTriggerInfo> GetDefaultTriggers()=>[new(){Type=TaskTriggerInfoType.IntervalTrigger,IntervalTicks=TimeSpan.FromMinutes(30).Ticks}];
     public Task ExecuteAsync(IProgress<double> progress,CancellationToken token)=>Plugin.Current.Engine.Run(Plugin.Current.Configuration,library,progress,token);
 }
+public class CatalogTask(ILibraryManager library):IScheduledTask {
+    public string Name=>"WebKilder: fortsæt katalog";
+    public string Key=>"WebKilderCatalog";
+    public string Description=>"Henter katalogposter uden afspilningstest eller import.";
+    public string Category=>"WebKilder";
+    public IEnumerable<TaskTriggerInfo> GetDefaultTriggers()=>[];
+    public Task ExecuteAsync(IProgress<double> progress,CancellationToken token)=>Plugin.Current.Engine.Run(Plugin.Current.Configuration,library,progress,token,RunMode.ContinueCatalog);
+}
+public class ImportTask(ILibraryManager library):IScheduledTask {
+    public string Name=>"WebKilder: importér manglende";
+    public string Key=>"WebKilderImportMissing";
+    public string Description=>"Behandler næste gruppe af ikke publicerede katalogposter.";
+    public string Category=>"WebKilder";
+    public IEnumerable<TaskTriggerInfo> GetDefaultTriggers()=>[];
+    public Task ExecuteAsync(IProgress<double> progress,CancellationToken token)=>Plugin.Current.Engine.Run(Plugin.Current.Configuration,library,progress,token,RunMode.ImportMissing);
+}
 [ApiController,Route("WebKilder"),Authorize(Policy="RequiresElevation")]
 public class WebController(ILibraryManager library):ControllerBase {
     static Plugin P=>Plugin.Current;
+    [HttpGet("Version")]
+    public IActionResult VersionInfo()=>Ok(new {version=typeof(Plugin).Assembly.GetName().Version?.ToString(),ui="0.6.0",dataRoot=P.Root});
+    [HttpPost("Run/{mode}")]
+    public IActionResult RunOperation(string mode){
+        if(!Enum.TryParse<RunMode>(mode,true,out var operation)||!Enum.IsDefined(operation)||int.TryParse(mode,out _))return BadRequest("Ukendt handling.");
+        if(!P.Configuration.Enabled&&operation is not (RunMode.ResetCatalog or RunMode.SubtitleInventory))return BadRequest("Aktivér import og gem først.");
+        if(!P.Engine.RequestRun(P.Configuration,library,operation))return Conflict("Synkronisering er allerede aktiv.");
+        return Accepted();
+    }
     [HttpGet("Status")]
     public ContentResult Status()=>Content(P.Engine.Status(),"text/plain");
     [HttpGet("Dashboard")]
     public IActionResult Dashboard()=>Ok(P.Engine.GetDashboard(P.Configuration));
     [HttpGet("Issues")]
-    public IActionResult Issues([FromQuery]string kind,[FromQuery]int page=1){
-        try{return Ok(P.Engine.GetIssues(kind,page));}
+    public IActionResult Issues([FromQuery]string kind,[FromQuery]int page=1,[FromQuery]string? type=null,[FromQuery]string? query=null){
+        try{return Ok(P.Engine.GetIssues(kind,page,type,query));}
         catch(InvalidDataException e){return BadRequest(e.Message);}
     }
     [HttpPost("RetryFailed")]
     public IActionResult RetryFailed(){
-        if(!P.Configuration.Enabled||!P.Configuration.UseMultipleSources)return BadRequest("Aktivér katalogtilstand og gem først.");
+        if(!P.Configuration.Enabled)return BadRequest("Aktivér import og gem først.");
         if(!P.Engine.RequestRetry(P.Configuration,library))return Conflict("Synkronisering er allerede aktiv.");
         return Accepted();
     }

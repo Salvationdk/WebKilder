@@ -66,32 +66,14 @@ internal partial class Engine{
             state.Catalog.Remove(id);state.Owners.Remove(id);state.Retry.Remove(id);
         }
         foreach(var id in state.FeedStatuses.Keys.Where(id=>!enabled.Contains(id)).ToArray())state.FeedStatuses.Remove(id);
-        foreach(var feed in feeds){
-            ct.ThrowIfCancellationRequested();
-            message="Henter katalog: "+feed.Name;
-            try{
-                var items=await FeedCatalog.Read(feed,ct);
-                foreach(var item in items){
-                    if(state.Catalog.TryGetValue(item.Id,out var old)){item.Checked=old.Url==item.Url?old.Checked:0;if(old.Url!=item.Url)state.Retry.Remove(item.Id);}
-                    else added++;
-                    state.Catalog[item.Id]=item;state.Owners[item.Id]=feed.Id;
-                }
-                // No physical or catalog deletion on missing entries in beta.
-                state.FeedStatuses[feed.Id]=new(feed.Id,feed.Name,feed.Format,items.Count,Now,"OK");
-            }catch(Exception ex) when(!ct.IsCancellationRequested){
-                failed++;state.FeedStatuses[feed.Id]=new(feed.Id,feed.Name,feed.Format,state.Owners.Values.Count(x=>x==feed.Id),Now,Error(ex));
-            }
-            UpdateDashboard();
-        }
+        await FetchFeedsWithWorkers(feeds,cfg,ct);
     }
     internal static long RetryDelay(int attempts)=>Math.Min(86400L,3600L*(1L<<Math.Clamp(attempts-1,0,5)));
     void RememberFailure(Entry e,string reason){
         int attempts=Math.Min(1000,state.Retry.TryGetValue(e.Id,out var old)?old.Attempts+1:1);
         state.Retry[e.Id]=new(e.Id,e.Title,attempts,Now+RetryDelay(attempts),reason);
     }
-    public bool RequestRetry(Settings cfg,MediaBrowser.Controller.Library.ILibraryManager? library){
-        lock(gate){if(active!=null)return false;_=Run(cfg,library,null,CancellationToken.None,true);return true;}
-    }
+    public bool RequestRetry(Settings cfg,MediaBrowser.Controller.Library.ILibraryManager? library)=>RequestRun(cfg,library,RunMode.RetryFailed);
     PendingTitle[] UnpublishedTitles(){
         var published=state.Paths.Keys.Select(k=>k.Split('-',2)[0]).ToHashSet(StringComparer.Ordinal);
         return state.Catalog.Values.Where(e=>!published.Contains(e.Id))
