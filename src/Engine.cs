@@ -64,7 +64,7 @@ internal partial class Engine {
         var provider=flix?"flix":Hash(primary.AbsoluteUri);
         if(provider!=state.Provider){
             state.Section=0;state.Page=1;state.Seen.Clear();state.Provider=provider;
-            state.Catalog.Clear();state.Checks.Clear();state.Retry.Clear();state.Owners.Clear();state.Pause=0;
+            state.Catalog.Clear();state.Checks.Clear();state.Retry.Clear();state.Owners.Clear();state.FeedStatuses.Clear();state.Pause=0;
         }
         var prefs=Hash(JsonSerializer.Serialize(new{cfg.Filter,cfg.CategoryMode,cfg.SelectedCategories,cfg.External,cfg.LocalUrl,cfg.MoviesPath,cfg.ShowsPath,cfg.OtherPath,cfg.Movies,cfg.Shows,cfg.Other,cfg.ByGenre}));
         if(state.Preferences!=prefs){

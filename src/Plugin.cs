@@ -65,6 +65,11 @@ public class WebController(ILibraryManager library):ControllerBase {
     public ContentResult Status()=>Content(P.Engine.Status(),"text/plain");
     [HttpGet("Dashboard")]
     public IActionResult Dashboard()=>Ok(P.Engine.GetDashboard(P.Configuration));
+    [HttpGet("Issues")]
+    public IActionResult Issues([FromQuery]string kind,[FromQuery]int page=1){
+        try{return Ok(P.Engine.GetIssues(kind,page));}
+        catch(InvalidDataException e){return BadRequest(e.Message);}
+    }
     [HttpPost("RetryFailed")]
     public IActionResult RetryFailed(){
         if(!P.Configuration.Enabled||!P.Configuration.UseMultipleSources)return BadRequest("Aktivér katalogtilstand og gem først.");

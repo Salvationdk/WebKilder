@@ -61,6 +61,10 @@ internal partial class Engine{
         var prefs=Hash(System.Text.Json.JsonSerializer.Serialize(new{cfg.CategoryMode,cfg.SelectedCategories,cfg.Movies,cfg.Shows,cfg.Other,cfg.ByGenre,cfg.MoviesPath,cfg.ShowsPath,cfg.OtherPath,cfg.WriteNfo}));
         if(state.Preferences!=prefs){foreach(var item in state.Catalog.Values)item.Checked=0;state.Retry.Clear();state.Preferences=prefs;}
         var enabled=feeds.Select(f=>f.Id).ToHashSet();
+        // Removed feeds are no longer in the active catalog, but their published files are untouched.
+        foreach(var id in state.Owners.Where(kv=>!enabled.Contains(kv.Value)).Select(kv=>kv.Key).ToArray()){
+            state.Catalog.Remove(id);state.Owners.Remove(id);state.Retry.Remove(id);
+        }
         foreach(var id in state.FeedStatuses.Keys.Where(id=>!enabled.Contains(id)).ToArray())state.FeedStatuses.Remove(id);
         foreach(var feed in feeds){
             ct.ThrowIfCancellationRequested();
@@ -88,8 +92,11 @@ internal partial class Engine{
     public bool RequestRetry(Settings cfg,MediaBrowser.Controller.Library.ILibraryManager? library){
         lock(gate){if(active!=null)return false;_=Run(cfg,library,null,CancellationToken.None,true);return true;}
     }
-    PendingTitle[] UnpublishedTitles()=>state.Catalog.Values.Where(e=>!state.Paths.ContainsKey(e.Id+(e.Season>=0?$"-{e.Season}-{e.Episode}":""))&&!state.Paths.Keys.Any(k=>k.StartsWith(e.Id+"-",StringComparison.Ordinal)))
-        .OrderBy(e=>e.Title).Select(e=>new PendingTitle(e.Title,state.Owners.TryGetValue(e.Id,out var owner)&&state.FeedStatuses.TryGetValue(owner,out var status)?status.Name:"Tidligere katalog",CategoryOf(e))).ToArray();
+    PendingTitle[] UnpublishedTitles(){
+        var published=state.Paths.Keys.Select(k=>k.Split('-',2)[0]).ToHashSet(StringComparer.Ordinal);
+        return state.Catalog.Values.Where(e=>!published.Contains(e.Id))
+            .OrderBy(e=>e.Title).ThenBy(e=>e.Id).Select(e=>new PendingTitle(e.Title,state.Owners.TryGetValue(e.Id,out var owner)&&state.FeedStatuses.TryGetValue(owner,out var status)?status.Name:"Tidligere katalog",CategoryOf(e))).ToArray();
+    }
     internal static XElement BuildNfo(Entry e)=>new(e.Show?"tvshow":"movie",new XElement("title",e.Title),Regex.IsMatch(e.Year,@"^\d{4}$")?new XElement("year",e.Year):null);
     void TryWriteNfo(string dest,Entry e,int season,int ep){
         if(e.Other)return;

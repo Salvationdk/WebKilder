@@ -11,8 +11,10 @@
 <form id="wkForm">
 <h2>1. Katalogkilder</h2>
 <p><label><input type="checkbox" id="wkUseMultipleSources"> Brug flere selvstændige kataloger</label></p>
-<p>Tilføj én kilde pr. linje: navn | html eller m3u | offentlig HTTPS-adresse. Kun kataloger, du har tilladelse til at anvende, med direkte MP4-links på samme domæne. HTML-adapteren genbruges på websites med samme struktur.</p>
-<textarea id="wkCatalogSources" rows="5" style="width:100%" placeholder="Mit katalog | html | https://example.org/catalog"></textarea>
+<p>Tilføj kataloger med navn, format og offentlig HTTPS-adresse. Kun kataloger, du har tilladelse til at anvende, med direkte MP4-links på samme domæne. HTML-adapteren genbruges på websites med samme struktur.</p>
+<textarea id="wkCatalogSources" hidden aria-hidden="true"></textarea>
+<div id="wkSourceEditor" style="display:grid;gap:1em"></div>
+<button is="emby-button" type="button" class="raised" id="wkAddSource">+ Tilføj katalog</button>
 <div id="wkSources" role="status"></div>
 <h3>Tidligere enkeltkilde</h3>
 <input is="emby-input" type="url" id="wkSource" aria-label="Adresse" placeholder="https://daddylive.day/">
@@ -33,9 +35,9 @@
 <p>Vælg dansk og en undertekst-udbyder i Jellyfins biblioteker. Jellyfins planlagte opgave finder manglende tekster på tværs af konfigurerede biblioteker.</p>
 <button is="emby-button" type="button" class="raised" id="wkSubtitleSearch">Søg efter manglende tekster</button>
 <p id="wkSubtitleTask" role="status"></p></section>
-<details><summary id="wkPendingSummary">Ikke publicerede katalogtitler</summary><div id="wkPending" style="max-height:24rem;overflow:auto"></div></details>
-<details><summary id="wkMissingSummary">Danske sidecar-tekster ikke verificeret</summary><div id="wkMissing" style="max-height:24rem;overflow:auto"></div></details>
-<details><summary id="wkRetrySummary">Fejlede importer</summary><div id="wkRetry" style="max-height:24rem;overflow:auto"></div><button type="button" is="emby-button" class="raised" id="wkRetryFailed">Prøv fejlede titler igen</button></details>
+<details><summary id="wkPendingSummary">Ikke publicerede katalogtitler</summary><div id="wkPending" style="max-height:24rem;overflow:auto"></div><div style="display:flex;align-items:center;gap:1em"><button type="button" id="wkPendingPrev">Forrige</button><span id="wkPendingPage"></span><button type="button" id="wkPendingNext">Næste</button></div></details>
+<details><summary id="wkMissingSummary">Danske sidecar-tekster ikke verificeret</summary><div id="wkMissing" style="max-height:24rem;overflow:auto"></div><div style="display:flex;align-items:center;gap:1em"><button type="button" id="wkMissingPrev">Forrige</button><span id="wkMissingPage"></span><button type="button" id="wkMissingNext">Næste</button></div></details>
+<details><summary id="wkRetrySummary">Fejlede importer</summary><div id="wkRetry" style="max-height:24rem;overflow:auto"></div><div style="display:flex;align-items:center;gap:1em"><button type="button" id="wkRetryPrev">Forrige</button><span id="wkRetryPage"></span><button type="button" id="wkRetryNext">Næste</button></div><button type="button" is="emby-button" class="raised" id="wkRetryFailed">Prøv fejlede titler igen</button></details>
 <h2>3. Organisering</h2>
 <label><input type="checkbox" id="wkWriteNfo"> Opret NFO med kendt titel og år for nye kataloger</label>
 <p>Stier skal være synlige for Jellyfin-serveren. Tomme felter anvender standardmapperne.</p>

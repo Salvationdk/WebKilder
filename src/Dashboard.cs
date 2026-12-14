@@ -8,12 +8,29 @@ internal partial class Engine {
     volatile DashboardSnapshot? dashboard;
     void UpdateDashboard(){
         // Called only by the sync worker or during construction; HTTP readers never enumerate mutable state.
-        dashboard=new(active!=null,percent,state.Catalog.Values.Count(x=>!x.Show&&!x.Other),state.Catalog.Values.Count(x=>x.Show),state.Catalog.Values.Count(x=>!x.Show&&x.Other),state.Paths.Count,added,removed,created,changed,failed,message,state.History.ToArray(),CategoryCounts(),subtitleOverview,state.FeedStatuses.Values.OrderBy(x=>x.Name).ToArray(),state.Retry.Values.OrderBy(x=>x.NextAttempt).Take(100).ToArray(),state.SubtitlePending.Values.OrderBy(x=>x.FirstSeen).Take(100).ToArray(),state.SubtitlePending.Count,state.Retry.Count,UnpublishedTitles().Take(100).ToArray(),UnpublishedTitles().Length);
+        var pending=UnpublishedTitles();
+        dashboard=new(active!=null,percent,state.Catalog.Values.Count(x=>!x.Show&&!x.Other),state.Catalog.Values.Count(x=>x.Show),state.Catalog.Values.Count(x=>!x.Show&&x.Other),state.Paths.Count,added,removed,created,changed,failed,message,state.History.ToArray(),CategoryCounts(),subtitleOverview,state.FeedStatuses.Values.OrderBy(x=>x.Name).ToArray(),state.Retry.Values.OrderBy(x=>x.NextAttempt).ThenBy(x=>x.Id).ToArray(),state.SubtitlePending.Values.OrderBy(x=>x.FirstSeen).ThenBy(x=>x.Title).ToArray(),state.SubtitlePending.Count,state.Retry.Count,pending,pending.Length);
     }
     public object GetDashboard(Settings cfg){
-        var snapshot=dashboard!;
+        var all=dashboard!;
+        var snapshot=all with {RetryQueue=all.RetryQueue.Take(25).ToArray(),PendingSubtitles=all.PendingSubtitles.Take(25).ToArray(),Unpublished=all.Unpublished.Take(25).ToArray()};
         try{return new { snapshot, folders=LibraryFolders(cfg), folderError="" };}
         catch(InvalidDataException e){return new {snapshot,folders=new Dictionary<string,string>(),folderError=e.Message};}
+    }
+    internal object GetIssues(string kind,int page){
+        var s=dashboard!;
+        return kind switch {
+            "pending"=>Page(s.Unpublished,page),
+            "subtitles"=>Page(s.PendingSubtitles,page),
+            "retry"=>Page(s.RetryQueue,page),
+            _=>throw new InvalidDataException("Ukendt oversigt.")
+        };
+    }
+    internal static object Page<T>(T[] items,int page){
+        const int size=25;
+        int pages=Math.Max(1,(items.Length+size-1)/size);
+        page=Math.Clamp(page,1,pages);
+        return new {items=items.Skip((page-1)*size).Take(size).ToArray(),page,pages,total=items.Length};
     }
     Dictionary<string,string> LibraryFolders(Settings cfg){
         var folders=new Dictionary<string,string>(StringComparer.Ordinal){["Film"]=Folder(cfg.MoviesPath,"Film"),["Serier"]=Folder(cfg.ShowsPath,"Serier"),["Andet"]=Folder(cfg.OtherPath,"Andet")};

@@ -4,7 +4,28 @@ if(!p||p.dataset.bound)return;
 p.dataset.bound='yes';
 const el=k=>p.querySelector('#wk'+k),id='833e68cc-c10b-402d-9506-e86a55d4db23';
 const fields=['Source','Backups','Scan','External','LocalUrl','Movies','Shows','Other','ByGenre','Enabled','MoviesPath','ShowsPath','OtherPath','UseMultipleSources','CatalogSources','WriteNfo'];
-let config, selected=new Set(), categoryCounts=[], categoryMode='All';
+let config, selected=new Set(), categoryCounts=[], categoryMode='All', sourceRows=[];
+function readSourceRows(){
+ sourceRows=el('CatalogSources').value.split(/\r?\n/).filter(Boolean).map(line=>{const [name,format,...rest]=line.split('|');return {name:(name||'').trim(),format:(format||'html').trim(),url:rest.join('|').trim()};});
+ renderSourceRows();
+}
+function saveSourceRows(){el('CatalogSources').value=sourceRows.filter(x=>x.name||x.url).map(x=>[x.name.trim(),x.format,x.url.trim()].join(' | ')).join('\n');}
+function renderSourceRows(){
+ const host=el('SourceEditor');host.replaceChildren();
+ sourceRows.forEach((source,index)=>{
+  const row=document.createElement('div');row.style.cssText='display:grid;gap:.45em;border:1px solid currentColor;padding:.75em;border-radius:.5em';
+  const name=document.createElement('input');name.type='text';name.placeholder='Kildens navn';name.setAttribute('aria-label','Kildens navn');name.value=source.name;
+  const format=document.createElement('select');format.setAttribute('aria-label','Katalogformat');
+  for(const [value,label] of [['html','HTML – direkte MP4-links'],['m3u','M3U – direkte MP4-links']]){const opt=document.createElement('option');opt.value=value;opt.textContent=label;format.append(opt);}
+  format.value=source.format;
+  const url=document.createElement('input');url.type='url';url.placeholder='https://example.org/catalog';url.setAttribute('aria-label','Katalogadresse');url.value=source.url;
+  name.oninput=()=>{source.name=name.value;saveSourceRows();};format.onchange=()=>{source.format=format.value;saveSourceRows();};url.oninput=()=>{source.url=url.value;saveSourceRows();};
+  const remove=document.createElement('button');remove.type='button';remove.textContent='Fjern katalog';remove.onclick=()=>{sourceRows.splice(index,1);saveSourceRows();renderSourceRows();};
+  row.append(name,format,url,remove);host.append(row);
+ });
+ el('AddSource').disabled=sourceRows.length>=20;
+}
+el('AddSource').onclick=()=>{if(sourceRows.length<20){sourceRows.push({name:'',format:'html',url:''});renderSourceRows();}};
 const normalize=o=>Object.fromEntries(Object.entries(o||{}).map(([k,v])=>[k[0].toLowerCase()+k.slice(1),v]));
 function renderCategories(){
  const host=el('Categories');host.replaceChildren();
@@ -53,6 +74,27 @@ async function request(path,data){
  if(!r.ok)throw Error(r.status);
  return r.text();
 }
+const issues={
+ Pending:{kind:'pending',page:1,total:0,format:x=>x.title+' · '+x.source+' · '+x.category},
+ Missing:{kind:'subtitles',page:1,total:0,format:x=>x.title+' · siden '+new Date(x.firstSeen*1000).toLocaleDateString('da-DK')},
+ Retry:{kind:'retry',page:1,total:0,format:x=>x.title+' · '+x.reason+' · forsøg '+x.attempts+' · næste '+new Date(x.nextAttempt*1000).toLocaleString('da-DK')}
+};
+function showPage(key,rows,page,pages,total){
+ const q=issues[key];q.page=page;q.total=total;
+ renderRows(key,rows,q.format);
+ el(key+'Page').textContent=page+' / '+pages;
+ el(key+'Prev').disabled=page<=1;el(key+'Next').disabled=page>=pages;
+}
+async function loadIssue(key,page){
+ try{
+  const result=normalize(JSON.parse(await request('Issues?kind='+issues[key].kind+'&page='+page)));
+  showPage(key,result.items,result.page,result.pages,result.total);
+ }catch{el(key+'Page').textContent='Kunne ikke hente siden';}
+}
+for(const key of Object.keys(issues)){
+ el(key+'Prev').onclick=()=>loadIssue(key,issues[key].page-1);
+ el(key+'Next').onclick=()=>loadIssue(key,issues[key].page+1);
+}
 async function status(){
  try{
  const raw=await request('Dashboard'), d=JSON.parse(raw);
@@ -61,12 +103,13 @@ async function status(){
  if(JSON.stringify(next)!==JSON.stringify(categoryCounts)){categoryCounts=next;renderCategories();}
  const sub=normalize(s.subtitles);el('SubtitleStatus').textContent=(sub.local??0)+' registrerede filer med lokal dansk tekst · '+(sub.notVerified??0)+' uden verificeret lokal tekst · '+(sub.unavailable??0)+' utilgængelige filer. Indlejrede tekster er ikke medregnet.';
  renderRows('Sources',s.sources,x=>x.name+' · '+x.format+' · '+x.titles+' titler · '+x.state);
- renderRows('Pending',s.unpublished,x=>x.title+' · '+x.source+' · '+x.category);
- renderRows('Missing',s.pendingSubtitles,x=>x.title+' · siden '+new Date(x.firstSeen*1000).toLocaleDateString('da-DK'));
- renderRows('Retry',s.retryQueue,x=>x.title+' · '+x.reason+' · forsøg '+x.attempts+' · næste '+new Date(x.nextAttempt*1000).toLocaleString('da-DK'));
- el('PendingSummary').textContent='Ikke publiceret: '+(s.unpublishedCount??0)+' (viser maks. 100; kan omfatte fravalg)';
- el('MissingSummary').textContent='Dansk sidecar ikke verificeret: '+(s.pendingSubtitleCount??0)+' (maks. 100 vist)';
- el('RetrySummary').textContent='Fejlede importer: '+(s.retryCount??0)+' (maks. 100 vist)';
+ for(const [key,rows,total] of [['Pending',s.unpublished,s.unpublishedCount],['Missing',s.pendingSubtitles,s.pendingSubtitleCount],['Retry',s.retryQueue,s.retryCount]]){
+  if(issues[key].page===1)showPage(key,rows,1,Math.max(1,Math.ceil((total||0)/25)),total||0);
+  else if(total!==issues[key].total)await loadIssue(key,issues[key].page);
+ }
+ el('PendingSummary').textContent='Ikke publiceret: '+(s.unpublishedCount??0)+' (kan omfatte fravalg)';
+ el('MissingSummary').textContent='Dansk sidecar ikke verificeret: '+(s.pendingSubtitleCount??0);
+ el('RetrySummary').textContent='Fejlede importer: '+(s.retryCount??0);
  el('RetryFailed').disabled=s.running||!s.retryCount;
  const cards=el('Cards');cards.replaceChildren();
  for(const [name,n] of [['Film',s.films],['Serier',s.series],['Andet',s.other],['Registrerede STRM',s.published],['Nye filer',s.created],['Fejl',s.failed]]){
@@ -86,6 +129,7 @@ async function status(){
 async function load(){
  try{config=await ApiClient.getPluginConfiguration(id);
  for(const k of fields){const field=el(k);field[field.type==='checkbox'?'checked':'value']=config[k]??config[k[0].toLowerCase()+k.slice(1)]??'';}
+ readSourceRows();
  const c=normalize(config);categoryMode=c.categoryMode==='Selected'?'Selected':c.categoryMode==='Legacy'&&c.filter?.trim()?'Selected':'All';
  selected=new Set(c.categoryMode==='Legacy'?(c.filter||'').split(',').map(x=>x.trim()).filter(Boolean):c.selectedCategories||[]);
  el('AllCategories').checked=categoryMode==='All';renderCategories();
@@ -104,7 +148,7 @@ let timer;
 function poll(){clearInterval(timer);timer=setInterval(()=>{if(!p.isConnected)clearInterval(timer);else status();},8000);}
 p.addEventListener('pagehide',()=>clearInterval(timer));p.addEventListener('pageshow',poll);poll();
 el('Form').onsubmit=async e=>{
- e.preventDefault();if(!config)return;
+ e.preventDefault();if(!config)return;saveSourceRows();
  for(const k of fields){const field=el(k);config[k in config?k:k[0].toLowerCase()+k.slice(1)]=field.type==='checkbox'?field.checked:field.value.trim();}
  for(const [key,value] of Object.entries({CategoryMode:categoryMode,SelectedCategories:[...selected],Filter:''}))config[key in config?key:key[0].toLowerCase()+key.slice(1)]=value;
  try{await ApiClient.updatePluginConfiguration(id,config);el('Info').textContent='Gemt';await status();}
