@@ -15,7 +15,7 @@ internal partial class Engine {
     public object GetDashboard(Settings cfg){
         var all=dashboard!;
         var snapshot=all with {RetryQueue=all.RetryQueue.Take(25).ToArray(),PendingSubtitles=all.PendingSubtitles.Take(25).ToArray(),Unpublished=all.Unpublished.Take(25).ToArray(),Catalog=all.Catalog.Take(25).ToArray()};
-        var workers=new {catalogActive=Volatile.Read(ref activeCatalogWorkers),importActive=Volatile.Read(ref activeImportWorkers),catalogMax=cfg.UseMultipleSources?WorkerLimit(cfg.CatalogWorkers):1,importMax=cfg.UseMultipleSources?WorkerLimit(cfg.ImportWorkers):1};
+        var workers=new {catalogActive=Volatile.Read(ref activeCatalogWorkers),importActive=Volatile.Read(ref activeImportWorkers),catalogMax=Volatile.Read(ref catalogCapacity),importMax=Volatile.Read(ref importCapacity),autoScale=cfg.AutoScaleWorkers,globalCap=GlobalLimit(cfg),perHost=HostLimit(cfg),lanes=laneStatus};
         var version=typeof(Plugin).Assembly.GetName().Version?.ToString();
         var audit=libraryAudit;
         try{return new {snapshot,workers,version,audit,folders=LibraryFolders(cfg),folderError=""};}

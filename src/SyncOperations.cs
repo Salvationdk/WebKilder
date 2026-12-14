@@ -11,7 +11,7 @@ internal record DirectCheck(string? Url,string Error,bool Paused=false,bool Rate
 internal partial class Engine{
     RunMode currentMode;
     int activeCatalogWorkers,activeImportWorkers;
-    internal static int WorkerLimit(int requested)=>Math.Clamp(requested,1,4);
+    internal static int WorkerLimit(int requested)=>Math.Clamp(requested,1,16);
     internal static string SectionLabel(int section)=>section switch{0=>"Hovedkatalog",1=>"Film",2=>"Serier",3=>"Anime",4=>"Koreansk",5=>"Vivamax",6=>"Populært",7=>"Topliste",_=>"Katalog"};
     internal static string ModeLabel(RunMode mode)=>mode switch{
         RunMode.FullCatalog=>"Fuld kataloggennemgang",RunMode.ContinueCatalog=>"Fortsæt katalog",RunMode.ImportMissing=>"Importér manglende",RunMode.RetryFailed=>"Genforsøg",RunMode.ResetCatalog=>"Nulstil katalog",RunMode.SubtitleInventory=>"Undertekstoversigt",RunMode.PublishCatalog=>"Skriv katalog til bibliotek",RunMode.LibraryAudit=>"Kontrollér biblioteksmapper",_=>"Automatisk synkronisering"};
@@ -53,10 +53,11 @@ internal partial class Engine{
     async Task FetchFeedsWithWorkers(Feed[] feeds,Settings cfg,CancellationToken ct){
         var mergeGate=new object();
         var cooldowns=state.HostPause.ToDictionary(x=>x.Key,x=>x.Value,StringComparer.OrdinalIgnoreCase);
-        message="Henter "+feeds.Length+" kataloger · maks. "+WorkerLimit(cfg.CatalogWorkers)+" workers";
+        catalogCapacity=CatalogConcurrency(cfg,feeds);
+        message="Henter "+feeds.Length+" kataloger · maks. "+catalogCapacity+" workers";
         UpdateDashboard();
         await Parallel.ForEachAsync(feeds.GroupBy(x=>Check(x.Url).Host,StringComparer.OrdinalIgnoreCase),
-            new ParallelOptions{MaxDegreeOfParallelism=WorkerLimit(cfg.CatalogWorkers),CancellationToken=ct},async(group,token)=>{
+            new ParallelOptions{MaxDegreeOfParallelism=catalogCapacity,CancellationToken=ct},async(group,token)=>{
                 bool blocked=cooldowns.GetValueOrDefault(group.Key)>Now;
                 foreach(var feed in group){
                     token.ThrowIfCancellationRequested();
@@ -101,39 +102,52 @@ internal partial class Engine{
         return new(null,error);
     }
     async Task ImportDirectWorkers(Entry[] items,Settings cfg,IProgress<double>? progress,CancellationToken ct){
-        var results=new ConcurrentDictionary<string,DirectCheck>();
-        var cooldowns=state.HostPause.ToDictionary(x=>x.Key,x=>x.Value,StringComparer.OrdinalIgnoreCase);
-        message=$"Kontrollerer {items.Length} titler · maks. {WorkerLimit(cfg.ImportWorkers)} workers";
-        UpdateDashboard();
-        await Parallel.ForEachAsync(items.GroupBy(e=>Check(e.Url).Host,StringComparer.OrdinalIgnoreCase),
-            new ParallelOptions{MaxDegreeOfParallelism=WorkerLimit(cfg.ImportWorkers),CancellationToken=ct},async(group,token)=>{
-                bool blocked=cooldowns.GetValueOrDefault(group.Key)>Now;
-                foreach(var entry in group){
-                    token.ThrowIfCancellationRequested();
-                    if(blocked){results[entry.Id]=new(null,"Kilde på pause",true);continue;}
-                    Interlocked.Increment(ref activeImportWorkers);
-                    try{var check=await VerifyDirect(entry,token);results[entry.Id]=check;blocked=check.RateLimited;}
-                    finally{Interlocked.Decrement(ref activeImportWorkers);}
-                }
-            });
-        // Only this loop writes STRM, NFO, retry state or catalog state. No parallel filesystem writes.
-        int i=0;
-        foreach(var entry in items){
+        var jobs=items.Select(e=>new ImportJob(e,state.Owners.GetValueOrDefault(e.Id,"Enkeltkilde"),Check(e.Url).Host,LaneOf(e))).ToArray();
+        var remaining=jobs.ToList();
+        var done=new Dictionary<(string,string),int>();
+        var errors=new Dictionary<(string,string),int>();
+        var blocked=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach(var host in jobs.Select(j=>j.Host).Distinct(StringComparer.OrdinalIgnoreCase))
+            if(state.HostPause.GetValueOrDefault(host)>Now)blocked.Add(host);
+        int processed=0;
+        importCapacity=ImportConcurrency(cfg,jobs);
+        while(remaining.Count>0){
             ct.ThrowIfCancellationRequested();
-            var result=results[entry.Id];
-            if(result.RateLimited)state.HostPause[Check(entry.Url).Host]=Now+1800;
-            if(!result.Paused){
+            var wave=PlanWave(remaining,cfg,blocked,importCapacity);
+            if(wave.Length==0){last="Resterende titler afventer kildepause.";break;}
+            SetLaneStatus(jobs,remaining,wave,done,errors,blocked);
+            message=$"Validerer film og serier · {processed}/{jobs.Length} · {wave.Length} workers";
+            UpdateDashboard();
+            var results=await Task.WhenAll(wave.Select(async job=>{
+                Interlocked.Increment(ref activeImportWorkers);
+                try{return (Job:job,Result:await VerifyDirect(job.Entry,ct));}
+                finally{Interlocked.Decrement(ref activeImportWorkers);}
+            }));
+            foreach(var (job,result) in results){
+                var entry=job.Entry;
+                var key=(job.Provider,job.Lane);
+                remaining.Remove(job);
                 entry.Checked=Now;
+                if(result.RateLimited){
+                    blocked.Add(job.Host);
+                    state.HostPause[job.Host]=Now+1800;
+                }
                 try{
                     if(result.Url==null)throw new InvalidDataException(result.Error);
                     Publish(cfg,entry,CategoryOf(entry),entry.Season,entry.Episode,result.Url,"");
                     state.Retry.Remove(entry.Id);state.Unverified.Remove(entry.Id);
-                }catch(Exception ex) when(!ct.IsCancellationRequested){last=Error(ex);failed++;RememberFailure(entry,last);}
-            }else last=result.Error;
-            message=$"Registrerer {++i}/{items.Length} · {entry.Title} · {created} nye filer · {failed} fejl";
-            percent=100d*i/(items.Length+1);progress?.Report(percent);
-            if(i%5==0)Save();
+                    done[key]=done.GetValueOrDefault(key)+1;
+                }catch(Exception ex) when(!ct.IsCancellationRequested){
+                    last=Error(ex);failed++;RememberFailure(entry,last);
+                    errors[key]=errors.GetValueOrDefault(key)+1;
+                }
+                processed++;
+            }
+            percent=100d*processed/jobs.Length;progress?.Report(percent);
+            Save();
+            SetLaneStatus(jobs,remaining,[],done,errors,blocked);
             UpdateDashboard();
         }
+        SetLaneStatus(jobs,remaining,[],done,errors,blocked);
     }
 }

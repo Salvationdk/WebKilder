@@ -199,7 +199,7 @@ internal partial class Engine {
         lock(gate){if(active!=null)return;active=CancellationTokenSource.CreateLinkedTokenSource(token);}
         var ct=active.Token;
         added=changed=removed=links=failed=created=0;last="";
-        currentMode=mode;started=DateTimeOffset.UtcNow; percent=0; UpdateDashboard();
+        currentMode=mode;laneStatus=[];catalogCapacity=1;importCapacity=1;started=DateTimeOffset.UtcNow; percent=0; UpdateDashboard();
         try{
             if(mode==RunMode.ResetCatalog){
                 Save();File.Copy(db,db+".catalog-backup-"+DateTime.UtcNow.ToString("yyyyMMddHHmmssfff"),false);
@@ -239,11 +239,15 @@ internal partial class Engine {
             var items=state.Catalog.Values.Where(e=>(e.Show?cfg.Shows:e.Other?cfg.Other:cfg.Movies)
                 &&(!cfg.UseMultipleSources||state.Owners.TryGetValue(e.Id,out var owner)&&allowed!.Contains(owner)&&Matches(CategoryOf(e),cfg))
                 &&Eligible(mode,e.Checked,state.Retry.GetValueOrDefault(e.Id),published.Contains(e.Id)&&!state.Unverified.Contains(e.Id),Now))
-                .OrderBy(e=>state.Retry.TryGetValue(e.Id,out var retry)?retry.NextAttempt:e.Checked).Take(25).ToArray();
+                .OrderBy(e=>state.Retry.TryGetValue(e.Id,out var retry)?retry.NextAttempt:e.Checked).ThenBy(e=>e.Id).ToArray();
+            var directOnly=cfg.UseMultipleSources||(items.Length>0&&items.All(IsDirectCatalogEntry));
+            if(directOnly){
+                items=SelectFairBatch(items.Where(IsDirectCatalogEntry).ToArray(),cfg,e=>state.Owners.GetValueOrDefault(e.Id,"Enkeltkilde"));
+            }else items=items.Take(25).ToArray();
             if(items.Length==0){last="Ingen titler klar til denne handling.";return;}
-            if(cfg.UseMultipleSources){
+            if(directOnly){
                 await ImportDirectWorkers(items,cfg,progress,ct);
-                percent=100;progress?.Report(100);return;
+                return;
             }
             int i=0,rejections=0;
             foreach(var e in items){
@@ -280,7 +284,7 @@ internal partial class Engine {
                 Save();
                 if(cfg.Scan&&created+changed>0)library?.QueueLibraryScan();
             }catch(Exception ex){message+="\n"+Error(ex);}
-            lock(gate){active.Dispose();active=null;UpdateDashboard();}
+            lock(gate){active.Dispose();active=null;ClearActiveLanes();UpdateDashboard();}
         }
     }
 }

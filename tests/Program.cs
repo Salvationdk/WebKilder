@@ -19,7 +19,7 @@ Check(rows.Count==2&&rows[1].Show&&rows[1].Season==1&&rows[1].Episode==2,"M3U ca
 Check(Engine.RetryDelay(1)==3600&&Engine.RetryDelay(100)==86400,"Bounded retry backoff");
 Check(Engine.BuildNfo(new Entry("mp123","A & B","2024","https://example.org/x.mp4")).Element("title")?.Value=="A & B","NFO uses known metadata and escapes XML");
 
-Check(Engine.WorkerLimit(-1)==1&&Engine.WorkerLimit(10)==4,"Worker bounds");
+Check(Engine.WorkerLimit(-1)==1&&Engine.WorkerLimit(99)==16,"Worker bounds");
 var cursor=new State{Section=3,Page=51,PagesInPass=80,CatalogComplete=true};cursor.Seen.Add("x");cursor.Paths["x"]="Film/x.strm";
 Engine.ResetCursor(cursor);
 Check(cursor.Section==0&&cursor.Page==1&&cursor.Seen.Count==0&&!cursor.CatalogComplete&&cursor.Paths.Count==1,"Reset cursor preserves published paths");
@@ -31,10 +31,10 @@ Check(!Engine.Eligible(RunMode.ImportMissing,0,null,true,1000000)&&Engine.Eligib
 var filtered=Engine.FilterCatalog(new[]{new CatalogRow("Test Film","Kilde","Drama","Film",false,"Ikke publiceret"),new CatalogRow("Test Serie","Kilde","Drama","Serie",false,"Ikke publiceret")},"Film","test");
 Check(filtered.Length==1&&filtered[0].Type=="Film","Catalog filters");
 var assembly=typeof(Plugin).Assembly;
-Check(assembly.GetName().Version?.ToString()=="0.6.0.0","Published DLL assembly version");
+Check(assembly.GetName().Version?.ToString()=="0.7.0.0","Published DLL assembly version");
 using(var resource=assembly.GetManifestResourceStream("WebKilder.web.html"))
 using(var reader=new StreamReader(resource??throw new Exception("Missing embedded web UI")))
-    Check(reader.ReadToEnd().Contains("WebKilder · 0.6 beta"),"Embedded dashboard version");
+    Check(reader.ReadToEnd().Contains("WebKilder · 0.7 beta"),"Embedded dashboard version");
 
 var direct=new Entry("mp123","Eksempel","2024","https://example.org/film.mp4");
 Check(Engine.IsDirectCatalogEntry(direct),"Direct catalog publication");
@@ -51,3 +51,22 @@ try{
     engine.PublishCatalogEntries(settings,new[]{direct},CancellationToken.None);
     Check(Directory.GetFiles(Path.Combine(fixture,"Bibliotek","Film"),"*.strm",SearchOption.AllDirectories).Length==1,"Repeated catalog publication is idempotent");
 }finally{if(Directory.Exists(fixture))Directory.Delete(fixture,true);}
+
+var workerCfg=new Settings{AutoScaleWorkers=true,GlobalWorkerCap=24,WorkersPerHost=2,FilmWorkersPerProvider=2,SeriesWorkersPerProvider=2,BatchPerProvider=10};
+var workerJobs=Enumerable.Range(0,3).SelectMany(p=>new[]{"Film","Serier"}.SelectMany(lane=>Enumerable.Range(0,3).Select(n=>new ImportJob(new Entry("mp"+p+lane+n,"Titel","","https://example.org/a.mp4",lane=="Serier",Season:lane=="Serier"?1:-1,Episode:lane=="Serier"?n+1:-1),"Provider"+p,"host"+p+".example.org",lane)))).ToArray();
+var cap=Engine.ImportConcurrency(workerCfg,workerJobs);
+Check(cap==6,"Autoscaling across three provider hosts");
+var interleaved=Engine.SelectFairBatch(workerJobs.Select(j=>j.Entry).ToArray(),workerCfg,e=>workerJobs.First(j=>j.Entry.Id==e.Id).Provider);
+var byId=workerJobs.ToDictionary(j=>j.Entry.Id);
+var wave=Engine.PlanWave(interleaved.Select(e=>byId[e.Id]),workerCfg,new HashSet<string>(),cap);
+Check(wave.Length==6&&wave.Select(j=>j.Provider).Distinct().Count()==3&&wave.Any(j=>j.Lane=="Film")&&wave.Any(j=>j.Lane=="Serier"),"Film and series lanes scheduled across providers");
+Check(wave.GroupBy(j=>j.Host).All(g=>g.Count()<=2),"Shared domain limit");
+var pausedWave=Engine.PlanWave(workerJobs,workerCfg,new HashSet<string>(StringComparer.OrdinalIgnoreCase){"host0.example.org"},cap);
+Check(pausedWave.All(j=>j.Host!="host0.example.org")&&pausedWave.Length==4,"Paused host isolated");
+var shared=workerJobs.Select(j=>j with{Host="same.example.org"}).ToArray();
+Check(Engine.ImportConcurrency(workerCfg,shared)==2&&Engine.PlanWave(shared,workerCfg,new HashSet<string>(),24).Length==2,"Multiple providers sharing a domain obey shared limit");
+workerCfg.AutoScaleWorkers=false;workerCfg.ImportWorkers=3;
+Check(Engine.ImportConcurrency(workerCfg,workerJobs)==3,"Manual worker ceiling");
+var big=Enumerable.Range(0,25).Select(n=>new Entry("mpF"+n,"Film","","https://example.org/a.mp4")).Concat(Enumerable.Range(0,25).Select(n=>new Entry("mpS"+n,"Serie","","https://example.org/b.mp4",true,Season:1,Episode:n+1))).ToArray();
+var fair=Engine.SelectFairBatch(big,workerCfg,_=>"One");
+Check(fair.Length==10&&fair.Count(e=>e.Show)==5,"Fair media-type batch");

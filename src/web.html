@@ -1,13 +1,14 @@
 <div id="wkPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button">
 <div data-role="content"><div class="content-primary" style="max-width:48rem;margin:auto;padding:2em">
-<h1>WebKilder · 0.6 beta</h1>
+<h1>WebKilder · 0.7 beta</h1>
 <p id="wkVersion" role="status">Kontrollerer indlæst version …</p>
 <section aria-label="Synkroniseringsoverblik" style="margin-bottom:2em">
 <h2>Dashboard</h2>
 <div id="wkCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:.8em"></div>
 <p><progress id="wkProgress" max="100" value="0" style="width:100%"></progress></p>
 <p id="wkRunState" role="status"></p>
-<p id="wkCursor"></p><p id="wkWorkers"></p><p>Live TV / EPG: ikke understøttet i denne version.</p>
+<p id="wkCursor"></p><p id="wkWorkers"></p>
+<details open><summary>Worker-køer pr. udbyder</summary><div id="wkLanes" role="status"></div><small>Ventende og aktive titler i den aktuelle importgruppe, ikke hele kataloget.</small></details><p>Live TV / EPG: ikke understøttet i denne version.</p>
 <details><summary id="wkCatalogSummary">Alle katalogposter</summary>
 <label>Type <select id="wkCatalogFilter"><option value="">Alle</option><option>Film</option><option>Serie</option><option>Afsnit</option><option>Andet</option></select></label>
 <input id="wkCatalogQuery" placeholder="Søg titel eller kilde" aria-label="Søg i katalog">
@@ -65,10 +66,20 @@
 <p><label><input type="checkbox" id="wkScan"> Scan Jellyfin-biblioteker efter ændringer</label></p>
 <input is="emby-input" type="url" required id="wkLocalUrl" label="Jellyfins lokale HTTP-adresse inkl. eventuel basissti" placeholder="http://127.0.0.1:8096">
 <label><input type="checkbox" id="wkEnabled"> Aktivér automatisk import</label>
-<h3>Workers</h3>
-<p>Flere kataloger kan hentes og valideres samtidigt. Maks. én aktiv forespørgsel pr. domæne i multikilde-tilstand. Den tidligere enkeltkilde bruger fortsat én worker.</p>
-<label>Katalogworkers <select id="wkCatalogWorkers"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
-<label>Importworkers <select id="wkImportWorkers"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+<h3>Workers og kapacitet</h3>
+<label><input type="checkbox" id="wkAutoScaleWorkers"> Skalér automatisk efter antal udbydere</label>
+<p>Film og serier får separate køer. Direkte kataloger kan behandles parallelt, med fælles grænse for samme domæne. Brug kun den samtidighed, som din udbyder tillader. Ved HTTP 422/429 startes ingen nye jobs for det berørte domæne i pausen.</p>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:.75em">
+<label>Filmworkers pr. udbyder <input type="number" id="wkFilmWorkersPerProvider" min="1" max="8"></label>
+<label>Serieworkers pr. udbyder <input type="number" id="wkSeriesWorkersPerProvider" min="1" max="8"></label>
+<label>Øvrige workers pr. udbyder <input type="number" id="wkOtherWorkersPerProvider" min="1" max="8"></label>
+<label>Samlet loft pr. domæne <input type="number" id="wkWorkersPerHost" min="1" max="4"></label>
+<label>Globalt workerloft <input type="number" id="wkGlobalWorkerCap" min="1" max="32"></label>
+<label>Titler pr. udbyder pr. import <input type="number" id="wkBatchPerProvider" min="10" max="250"></label>
+<label>Manuelt katalogloft <input type="number" id="wkCatalogWorkers" min="1" max="16"></label>
+<label>Manuelt importloft <input type="number" id="wkImportWorkers" min="1" max="16"></label>
+</div>
+<p>Manuelle lofter gælder, når autoskalering er slået fra. Ældre ikke-direkte enkeltkilder kører fortsat sekventielt.</p>
 <p>Synkroniseringsinterval (ændrer kun WebKilders egen planlagte opgave)</p>
 <select id="wkInterval"><option value="30">30 min.</option><option value="60">1 time</option><option value="180">3 timer</option><option value="360">6 timer</option><option value="720">12 timer</option><option value="1440">24 timer</option></select>
 <button is="emby-button" type="button" class="raised" id="wkApplyInterval">Anvend interval</button><p id="wkSchedule" role="status"></p>
@@ -84,4 +95,4 @@
 <button is="emby-button" class="raised" id="wkRefresh" type="button">Opdatér status</button></p>
 <pre id="wkState" style="white-space:pre-wrap;overflow-wrap:anywhere" role="status"></pre>
 </form></div></div>
-<script type="text/javascript" src="configurationpage?name=webkilder-060.js"></script></div>
+<script type="text/javascript" src="configurationpage?name=webkilder-070.js"></script></div>

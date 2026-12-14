@@ -3,7 +3,7 @@ const p=document.querySelector('#wkPage');
 if(!p||p.dataset.bound)return;
 p.dataset.bound='yes';
 const el=k=>p.querySelector('#wk'+k),id='833e68cc-c10b-402d-9506-e86a55d4db23';
-const fields=['Source','Backups','Scan','External','LocalUrl','Movies','Shows','Other','ByGenre','Enabled','MoviesPath','ShowsPath','OtherPath','UseMultipleSources','CatalogSources','WriteNfo','CatalogWorkers','ImportWorkers','PublishDuringCatalog'];
+const fields=['Source','Backups','Scan','External','LocalUrl','Movies','Shows','Other','ByGenre','Enabled','MoviesPath','ShowsPath','OtherPath','UseMultipleSources','CatalogSources','WriteNfo','CatalogWorkers','ImportWorkers','PublishDuringCatalog','AutoScaleWorkers','FilmWorkersPerProvider','SeriesWorkersPerProvider','OtherWorkersPerProvider','WorkersPerHost','GlobalWorkerCap','BatchPerProvider'];
 let config, selected=new Set(), categoryCounts=[], categoryMode='All', sourceRows=[];
 function readSourceRows(){
  sourceRows=el('CatalogSources').value.split(/\r?\n/).filter(Boolean).map(line=>{const [name,format,...rest]=line.split('|');return {name:(name||'').trim(),format:(format||'html').trim(),url:rest.join('|').trim()};});
@@ -105,9 +105,10 @@ async function status(){
  const raw=await request('Dashboard'), d=JSON.parse(raw);
  const data=normalize(d), s=normalize(data.snapshot), types=normalize(s.types), workers=normalize(data.workers);
  renderRows('Audit',data.audit,x=>x.kind+' · '+x.path+' · '+(x.strmFiles??'?')+' STRM-filer · '+(x.writable===true?'Skrivbar':x.writable===false?'Ikke skrivbar':'Skriverettigheder ikke testet')+(x.error?' · '+x.error:''));
- el('Version').textContent='Brugerflade 0.6 · indlæst DLL '+(data.version||'ukendt');
+ el('Version').textContent='Brugerflade 0.7 · indlæst DLL '+(data.version||'ukendt');
  el('Cursor').textContent='Næste katalogside: '+s.section+' / '+s.nextPage+' · '+s.pagesInPass+' sider hentet i gennemgangen'+(s.catalogComplete?' · gennemgang afsluttet':'');
- el('Workers').textContent='Katalogworkers '+(workers.catalogActive??0)+' / '+(workers.catalogMax??1)+' · importworkers '+(workers.importActive??0)+' / '+(workers.importMax??1);
+ el('Workers').textContent='Katalogworkers '+(workers.catalogActive??0)+' / '+(workers.catalogMax??1)+' · importworkers '+(workers.importActive??0)+' / '+(workers.importMax??1)+' · globalt loft '+(workers.globalCap??24)+' · pr. domæne '+(workers.perHost??2);
+ renderRows('Lanes',workers.lanes,x=>x.provider+' · '+x.lane+' · '+x.pending+' venter · '+x.active+' aktive · '+x.completed+' færdige · '+x.failed+' fejl · '+x.paused+' på pause');
  const total=(types.films||0)+(types.series||0)+(types.episodes||0)+(types.other||0);
  el('CatalogSummary').textContent='Alle katalogposter ('+total+')';
  if(!el('CatalogFilter').value&&!el('CatalogQuery').value.trim()&&issues.Catalog.page===1)showPage('Catalog',s.catalog,1,Math.max(1,Math.ceil(total/25)),total);
@@ -167,7 +168,7 @@ function poll(){clearInterval(timer);timer=setInterval(()=>{if(!p.isConnected)cl
 p.addEventListener('pagehide',()=>clearInterval(timer));p.addEventListener('pageshow',poll);poll();
 el('Form').onsubmit=async e=>{
  e.preventDefault();if(!config)return;saveSourceRows();
- for(const k of fields){const field=el(k);config[k in config?k:k[0].toLowerCase()+k.slice(1)]=field.type==='checkbox'?field.checked:['CatalogWorkers','ImportWorkers'].includes(k)?Number(field.value):field.value.trim();}
+ for(const k of fields){const field=el(k);config[k in config?k:k[0].toLowerCase()+k.slice(1)]=field.type==='checkbox'?field.checked:field.type==='number'?Number(field.value):field.value.trim();}
  for(const [key,value] of Object.entries({CategoryMode:categoryMode,SelectedCategories:[...selected],Filter:''}))config[key in config?key:key[0].toLowerCase()+key.slice(1)]=value;
  try{await ApiClient.updatePluginConfiguration(id,config);el('Info').textContent='Gemt';await status();}
  catch{el('Info').textContent='Kunne ikke gemme.';}

@@ -35,6 +35,13 @@ public class Settings : BasePluginConfiguration {
     public bool PublishDuringCatalog {get;set;}=true;
     public int CatalogWorkers {get;set;}=2;
     public int ImportWorkers {get;set;}=3;
+    public bool AutoScaleWorkers {get;set;}=true;
+    public int FilmWorkersPerProvider {get;set;}=2;
+    public int SeriesWorkersPerProvider {get;set;}=2;
+    public int OtherWorkersPerProvider {get;set;}=1;
+    public int WorkersPerHost {get;set;}=2;
+    public int GlobalWorkerCap {get;set;}=24;
+    public int BatchPerProvider {get;set;}=100;
     public string MoviesPath {get;set;}="";
     public string ShowsPath {get;set;}="";
     public string OtherPath {get;set;}="";
@@ -43,7 +50,7 @@ public sealed class Plugin : BasePlugin<Settings>, IHasWebPages, IDisposable {
     internal static Plugin Current=null!;
     public override string Name=>"WebKilder";
     public override Guid Id=>new("833e68cc-c10b-402d-9506-e86a55d4db23");
-    public IEnumerable<PluginPageInfo> GetPages()=>new[]{new PluginPageInfo{Name=Name,EmbeddedResourcePath="WebKilder.web.html",EnableInMainMenu=true},new PluginPageInfo{Name="webkilder.js",EmbeddedResourcePath="WebKilder.webkilder.js"},new PluginPageInfo{Name="webkilder-060.js",EmbeddedResourcePath="WebKilder.webkilder.js"},new PluginPageInfo{Name="WebKilder060",EmbeddedResourcePath="WebKilder.web.html"}};
+    public IEnumerable<PluginPageInfo> GetPages()=>new[]{new PluginPageInfo{Name=Name,EmbeddedResourcePath="WebKilder.web.html",EnableInMainMenu=true},new PluginPageInfo{Name="webkilder.js",EmbeddedResourcePath="WebKilder.webkilder.js"},new PluginPageInfo{Name="webkilder-070.js",EmbeddedResourcePath="WebKilder.webkilder.js"},new PluginPageInfo{Name="WebKilder070",EmbeddedResourcePath="WebKilder.web.html"}};
     internal string Root {get;}
     internal Engine Engine {get;}
     public Plugin(IApplicationPaths paths,IXmlSerializer xml):base(paths,xml){
@@ -81,7 +88,7 @@ public class ImportTask(ILibraryManager library):IScheduledTask {
 public class WebController(ILibraryManager library):ControllerBase {
     static Plugin P=>Plugin.Current;
     [HttpGet("Version")]
-    public IActionResult VersionInfo()=>Ok(new {version=typeof(Plugin).Assembly.GetName().Version?.ToString(),ui="0.6.0",dataRoot=P.Root});
+    public IActionResult VersionInfo()=>Ok(new {version=typeof(Plugin).Assembly.GetName().Version?.ToString(),ui="0.7.0",dataRoot=P.Root});
     [HttpPost("Run/{mode}")]
     public IActionResult RunOperation(string mode){
         if(!Enum.TryParse<RunMode>(mode,true,out var operation)||!Enum.IsDefined(operation)||int.TryParse(mode,out _))return BadRequest("Ukendt handling.");
