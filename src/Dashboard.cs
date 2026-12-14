@@ -1,7 +1,7 @@
 namespace WebKilder;
 
 internal record SyncReport(DateTimeOffset Started,DateTimeOffset Finished,bool Cancelled,int Added,int Removed,int Created,int Changed,int Failed);
-internal record DashboardSnapshot(bool Running,double Progress,int Films,int Series,int Other,int Published,int Added,int Removed,int Created,int Changed,int Failed,string Message,SyncReport[] History,CategoryCount[] Categories,SubtitleOverview Subtitles,FeedStatus[] Sources,RetryEntry[] RetryQueue,SubtitlePending[] PendingSubtitles,int PendingSubtitleCount,int RetryCount,PendingTitle[] Unpublished,int UnpublishedCount,CatalogTypes Types,CatalogRow[] Catalog,string Mode,string Section,int NextPage,int PagesInPass,bool CatalogComplete,int DirectCatalogCount,int AwaitingAddressCount);
+internal record DashboardSnapshot(bool Running,double Progress,int Films,int Series,int Other,int Published,int Added,int Removed,int Created,int Changed,int Failed,string Message,SyncReport[] History,CategoryCount[] Categories,SubtitleOverview Subtitles,FeedStatus[] Sources,RetryEntry[] RetryQueue,SubtitlePending[] PendingSubtitles,int PendingSubtitleCount,int RetryCount,PendingTitle[] Unpublished,int UnpublishedCount,CatalogTypes Types,CatalogRow[] Catalog,string Mode,string Section,int NextPage,int PagesInPass,bool CatalogComplete,int DirectCatalogCount,int AwaitingAddressCount,MediaSummary Media);
 internal partial class Engine {
     DateTimeOffset started;
     double percent;
@@ -10,7 +10,7 @@ internal partial class Engine {
         // Called only by the sync worker or during construction; HTTP readers never enumerate mutable state.
         var rows=CatalogRows();
         var pending=rows.Where(x=>!x.Published).Select(x=>new PendingTitle(x.Title,x.Source,x.Category)).ToArray();
-        dashboard=new(active!=null,percent,state.Catalog.Values.Count(x=>!x.Show&&!x.Other),state.Catalog.Values.Count(x=>x.Show),state.Catalog.Values.Count(x=>!x.Show&&x.Other),state.Paths.Count,added,removed,created,changed,failed,message,state.History.ToArray(),CategoryCounts(),subtitleOverview,state.FeedStatuses.Values.OrderBy(x=>x.Name).ToArray(),state.Retry.Values.OrderBy(x=>x.NextAttempt).ThenBy(x=>x.Id).ToArray(),state.SubtitlePending.Values.OrderBy(x=>x.FirstSeen).ThenBy(x=>x.Title).ToArray(),state.SubtitlePending.Count,state.Retry.Count,pending,pending.Length,CountTypes(state.Catalog.Values),rows,ModeLabel(currentMode),SectionLabel(state.Section),state.Page,state.PagesInPass,state.CatalogComplete,state.Catalog.Values.Count(IsDirectCatalogEntry),rows.Count(x=>x.Status=="Afventer direkte medieadresse"));
+        dashboard=new(active!=null,percent,state.Catalog.Values.Count(x=>!x.Show&&!x.Other),state.Catalog.Values.Count(x=>x.Show),state.Catalog.Values.Count(x=>!x.Show&&x.Other),state.Paths.Count,added,removed,created,changed,failed,message,state.History.ToArray(),CategoryCounts(),subtitleOverview,state.FeedStatuses.Values.OrderBy(x=>x.Name).ToArray(),state.Retry.Values.OrderBy(x=>x.NextAttempt).ThenBy(x=>x.Id).ToArray(),state.SubtitlePending.Values.OrderBy(x=>x.FirstSeen).ThenBy(x=>x.Title).ToArray(),state.SubtitlePending.Count,state.Retry.Count,pending,pending.Length,CountTypes(state.Catalog.Values),rows,ModeLabel(currentMode),SectionLabel(state.Section),state.Page,state.PagesInPass,state.CatalogComplete,state.Catalog.Values.Count(IsDirectCatalogEntry),rows.Count(x=>x.Status=="Afventer direkte medieadresse"),MediaOverview());
     }
     public object GetDashboard(Settings cfg){
         var all=dashboard!;

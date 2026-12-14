@@ -20,7 +20,7 @@ internal partial class Engine{
             &&(!e.Show||e.Season>=0&&e.Episode>=0)
             &&Uri.TryCreate(e.Url,UriKind.Absolute,out var uri)
             &&uri.Scheme=="https"&&uri.IsDefaultPort&&uri.UserInfo==""
-            &&uri.AbsolutePath.EndsWith(".mp4",StringComparison.OrdinalIgnoreCase);
+            &&DirectMedia.Format(uri)!="Ukendt";
     }
     internal void PublishCatalogEntries(Settings cfg,IEnumerable<Entry> entries,CancellationToken ct){
         int checkpoint=created;

@@ -31,10 +31,10 @@ Check(!Engine.Eligible(RunMode.ImportMissing,0,null,true,1000000)&&Engine.Eligib
 var filtered=Engine.FilterCatalog(new[]{new CatalogRow("Test Film","Kilde","Drama","Film",false,"Ikke publiceret"),new CatalogRow("Test Serie","Kilde","Drama","Serie",false,"Ikke publiceret")},"Film","test");
 Check(filtered.Length==1&&filtered[0].Type=="Film","Catalog filters");
 var assembly=typeof(Plugin).Assembly;
-Check(assembly.GetName().Version?.ToString()=="0.7.1.0","Published DLL assembly version");
+Check(assembly.GetName().Version?.ToString()=="0.8.0.0","Published DLL assembly version");
 using(var resource=assembly.GetManifestResourceStream("WebKilder.web.html"))
 using(var reader=new StreamReader(resource??throw new Exception("Missing embedded web UI")))
-    Check(reader.ReadToEnd().Contains("WebKilder · 0.7.1 beta"),"Embedded dashboard version");
+    Check(reader.ReadToEnd().Contains("WebKilder · 0.8 beta"),"Embedded dashboard version");
 
 var direct=new Entry("mp123","Eksempel","2024","https://example.org/film.mp4");
 Check(Engine.IsDirectCatalogEntry(direct),"Direct catalog publication");
@@ -76,3 +76,23 @@ Check(Engine.ShouldPublishDuringCatalog(publishCfg,RunMode.Normal)&&Engine.Shoul
 publishCfg.PublishDuringCatalog=false;
 Check(!Engine.ShouldPublishDuringCatalog(publishCfg,RunMode.FullCatalog)&&!Engine.ShouldPublishDuringCatalog(publishCfg,RunMode.Normal),"Catalog-only opt-out");
 Check(!Engine.ShouldPublishDuringCatalog(new Settings{PublishDuringCatalog=true},RunMode.ResetCatalog),"Reset does not publish");
+
+var hlsRoot=new Uri("https://example.org/catalog");
+Check(DirectMedia.TryAddress(hlsRoot,"/film.m3u8",out var hlsUri)&&DirectMedia.Format(hlsUri)=="HLS","HLS same-origin address");
+Check(!DirectMedia.TryAddress(hlsRoot,"https://other.example/film.m3u8",out _),"Reject external hosts");
+Check(DirectMedia.InspectHls("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2000000\nvideo.m3u8").Valid,"Recognize HLS master");
+Check(DirectMedia.InspectHls("#EXTM3U\n#EXTINF:4,\nclip.ts\n#EXT-X-ENDLIST").Valid,"Recognize completed VOD media playlist");
+Check(!DirectMedia.InspectHls("#EXTM3U\n#EXTINF:4,\nclip.ts").Valid,"Reject unfinished media playlist");
+Check(!DirectMedia.InspectHls("#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"key\"\n#EXTINF:4,\nclip.ts\n#EXT-X-ENDLIST").Valid,"Reject encrypted playlist");
+Check(!DirectMedia.InspectHls("<html>login</html>").Valid,"Reject HTML response");
+var hlsRows=FeedCatalog.ParseM3u(hlsRoot,"#EXTM3U\n#EXTINF:-1,Demo\n/demo.m3u8\n#EXTINF:-1,Demo\n/demo.mp4");
+Check(hlsRows.Count==1&&hlsRows[0].Alternatives.Count==1,"Preserve alternative formats");
+var jsonRows=DirectMedia.ParseJson(hlsRoot,"{\"items\":[{\"id\":\"demo\",\"title\":\"Demo\",\"type\":\"movie\",\"year\":\"2024\",\"mediaUrls\":[\"/demo.m3u8\",\"/demo.mp4\"]},{\"id\":\"series\",\"title\":\"Series\",\"type\":\"episode\",\"season\":1,\"episode\":2,\"mediaUrls\":[\"/episode.m3u8\"]}]}");
+Check(jsonRows.Count==2&&jsonRows[0].Alternatives.Count==1&&jsonRows[1].Episode==2,"JSON catalog movie and episode");
+var hlsFixture=Path.Combine(Path.GetTempPath(),"wk-hls-"+Guid.NewGuid().ToString("N"));
+try{
+    var engine=new Engine(hlsFixture);
+    engine.PublishCatalogEntries(new Settings(),hlsRows,CancellationToken.None);
+    var file=Directory.GetFiles(Path.Combine(hlsFixture,"Bibliotek","Film"),"*.strm",SearchOption.AllDirectories).Single();
+    Check(File.ReadAllText(file).Trim()=="https://example.org/demo.m3u8","HLS STRM preserves original master URL");
+}finally{if(Directory.Exists(hlsFixture))Directory.Delete(hlsFixture,true);}

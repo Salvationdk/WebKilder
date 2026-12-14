@@ -16,7 +16,7 @@ function renderSourceRows(){
   const row=document.createElement('div');row.style.cssText='display:grid;gap:.45em;border:1px solid currentColor;padding:.75em;border-radius:.5em';
   const name=document.createElement('input');name.type='text';name.placeholder='Kildens navn';name.setAttribute('aria-label','Kildens navn');name.value=source.name;
   const format=document.createElement('select');format.setAttribute('aria-label','Katalogformat');
-  for(const [value,label] of [['html','HTML – direkte MP4-links'],['m3u','M3U – direkte MP4-links']]){const opt=document.createElement('option');opt.value=value;opt.textContent=label;format.append(opt);}
+  for(const [value,label] of [['html','HTML – MP4/HLS'],['m3u','M3U – MP4/HLS'],['json','JSON – WebKilder-format']]){const opt=document.createElement('option');opt.value=value;opt.textContent=label;format.append(opt);}
   format.value=source.format;
   const url=document.createElement('input');url.type='url';url.placeholder='https://example.org/catalog';url.setAttribute('aria-label','Katalogadresse');url.value=source.url;
   name.oninput=()=>{source.name=name.value;saveSourceRows();};format.onchange=()=>{source.format=format.value;saveSourceRows();};url.oninput=()=>{source.url=url.value;saveSourceRows();};
@@ -75,7 +75,7 @@ async function request(path,data){
  return r.text();
 }
 const issues={
- Catalog:{kind:'catalog',page:1,total:0,format:x=>x.type+' · '+x.title+' · '+x.source+' · '+x.category+' · '+x.status},
+ Catalog:{kind:'catalog',page:1,total:0,format:x=>x.type+' · '+x.title+' · '+x.source+' · '+x.category+' · '+x.status+' · '+(x.mediaLinks??0)+' links'+(x.formats?' ('+x.formats+')':'')+' · '+(x.checkedLinks??0)+' formatkontrolleret'},
  Pending:{kind:'pending',page:1,total:0,format:x=>x.title+' · '+x.source+' · '+x.category},
  Missing:{kind:'subtitles',page:1,total:0,format:x=>x.title+' · siden '+new Date(x.firstSeen*1000).toLocaleDateString('da-DK')},
  Retry:{kind:'retry',page:1,total:0,format:x=>x.title+' · '+x.reason+' · forsøg '+x.attempts+' · næste '+new Date(x.nextAttempt*1000).toLocaleString('da-DK')}
@@ -105,8 +105,9 @@ async function status(){
  const raw=await request('Dashboard'), d=JSON.parse(raw);
  const data=normalize(d), s=normalize(data.snapshot), types=normalize(s.types), workers=normalize(data.workers);
  renderRows('Audit',data.audit,x=>x.kind+' · '+x.path+' · '+(x.strmFiles??'?')+' STRM-filer · '+(x.writable===true?'Skrivbar':x.writable===false?'Ikke skrivbar':'Skriverettigheder ikke testet')+(x.error?' · '+x.error:''));
- el('Version').textContent='Brugerflade 0.7.1 · indlæst DLL '+(data.version||'ukendt');
- el('Publication').textContent=(s.directCatalogCount??0)+' katalogposter med direkte MP4-adresse · '+(s.awaitingAddressCount??0)+' afventer direkte medieadresse · '+(s.created??0)+' nye STRM-filer i denne kørsel';
+ el('Version').textContent='Brugerflade 0.8 · indlæst DLL '+(data.version||'ukendt');
+ const media=normalize(s.media);el('Media').textContent=(media.mp4Titles??0)+' MP4-titler · '+(media.hlsTitles??0)+' HLS-titler · '+(media.addresses??0)+' direkte adresser · '+(media.formatChecked??0)+' formatkontrolleret · '+(media.failedChecks??0)+' afviste/fejlede kontroller';
+ el('Publication').textContent=(s.directCatalogCount??0)+' katalogposter med direkte medieadresse · '+(s.awaitingAddressCount??0)+' afventer direkte medieadresse · '+(s.created??0)+' nye STRM-filer i denne kørsel';
  el('Cursor').textContent='Næste katalogside: '+s.section+' / '+s.nextPage+' · '+s.pagesInPass+' sider hentet i gennemgangen'+(s.catalogComplete?' · gennemgang afsluttet':'');
  el('Workers').textContent='Katalogworkers '+(workers.catalogActive??0)+' / '+(workers.catalogMax??1)+' · importworkers '+(workers.importActive??0)+' / '+(workers.importMax??1)+' · globalt loft '+(workers.globalCap??24)+' · pr. domæne '+(workers.perHost??2);
  renderRows('Lanes',workers.lanes,x=>x.provider+' · '+x.lane+' · '+x.pending+' venter · '+x.active+' aktive · '+x.completed+' færdige · '+x.failed+' fejl · '+x.paused+' på pause');

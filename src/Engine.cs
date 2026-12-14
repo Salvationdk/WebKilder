@@ -11,6 +11,7 @@ internal class State {
     public Dictionary<string,string> Paths {get;set;}=[];
     public Dictionary<string,string> Locations {get;set;}=[];
     public HashSet<string> Unverified {get;set;}=[];
+    public Dictionary<string,MediaAttempt[]> MediaAttempts {get;set;}=[];
     public HashSet<string> Seen {get;set;}=[];
     public int Section {get;set;}
     public int Page {get;set;}=1;
@@ -154,12 +155,13 @@ internal partial class Engine {
             if(!Matches(group,cfg))return;
             foreach(var url in new[]{e.Url}.Concat(e.Alternatives)){
                 try{
-                    var b=await Get(url,ct,true);
-                    if(b.Length<100||!b.AsSpan(4,4).SequenceEqual("ftyp"u8))continue;
-                    Publish(cfg,e,group,e.Season,e.Episode,url,"");state.Unverified.Remove(e.Id);return;
+                    if(!DirectMedia.TryAddress(Check(e.Url),url,out var direct))continue;
+                    var result=await DirectMedia.Validate(direct,ct);
+                    if(!result.Valid)continue;
+                    Publish(cfg,e,group,e.Season,e.Episode,direct.AbsoluteUri,"");state.Unverified.Remove(e.Id);return;
                 }catch(HttpRequestException){}
             }
-            throw new InvalidDataException("Ingen gyldig MP4-prøve.");
+            throw new InvalidDataException("Ingen gyldig direkte medieadresse.");
         }
         if(e.Imdb==""||group=="Øvrige"&&!genres.ContainsKey(e.Id)){
             var html=await Text(e.Url,ct);
@@ -203,7 +205,7 @@ internal partial class Engine {
         try{
             if(mode==RunMode.ResetCatalog){
                 Save();File.Copy(db,db+".catalog-backup-"+DateTime.UtcNow.ToString("yyyyMMddHHmmssfff"),false);
-                ResetCursor(state);state.Catalog.Clear();state.Owners.Clear();state.FeedStatuses.Clear();state.Retry.Clear();state.Checks.Clear();
+                ResetCursor(state);state.Catalog.Clear();state.Owners.Clear();state.FeedStatuses.Clear();state.Retry.Clear();state.Checks.Clear();state.MediaAttempts.Clear();
                 last="Katalog nulstillet. Biblioteksfiler og afspilningsregistreringer bevaret.";return;
             }
             if(mode==RunMode.SubtitleInventory){last="Undertekstoversigt opdateret.";return;}

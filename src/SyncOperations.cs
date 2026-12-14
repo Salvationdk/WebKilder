@@ -5,9 +5,9 @@ using static WebKilder.Source;
 namespace WebKilder;
 internal enum RunMode { Normal, FullCatalog, ContinueCatalog, ImportMissing, RetryFailed, ResetCatalog, SubtitleInventory, PublishCatalog, LibraryAudit }
 internal record CatalogTypes(int Films,int Series,int Episodes,int Other);
-internal record CatalogRow(string Title,string Source,string Category,string Type,bool Published,string Status);
+internal record CatalogRow(string Title,string Source,string Category,string Type,bool Published,string Status,int MediaLinks=0,int CheckedLinks=0,string Formats="");
 internal record FeedFetch(List<Entry>? Items,string Error,bool Paused=false,bool RateLimited=false);
-internal record DirectCheck(string? Url,string Error,bool Paused=false,bool RateLimited=false);
+internal record DirectCheck(string? Url,string Error,bool Paused=false,bool RateLimited=false,MediaAttempt[]? Attempts=null);
 internal partial class Engine{
     RunMode currentMode;
     int activeCatalogWorkers,activeImportWorkers;
@@ -39,7 +39,8 @@ internal partial class Engine{
             var title=e.Title+(e.Season>=0?$" S{e.Season:00}E{e.Episode:00}":e.Year.Length>0?$" ({e.Year})":"");
             var source=state.Owners.TryGetValue(e.Id,out var owner)&&state.FeedStatuses.TryGetValue(owner,out var status)?status.Name:"Enkeltkilde";
             var statusText=state.Retry.TryGetValue(e.Id,out var retry)?"Fejl: "+retry.Reason:p?(state.Unverified.Contains(e.Id)?"STRM skrevet – ikke afspilningstestet":"Publiceret"):e.Id.StartsWith("mp")?"Afventer STRM":"Afventer direkte medieadresse";
-            return new CatalogRow(title,source,CategoryOf(e),KindOf(e),p,statusText);
+            var urls=DirectMedia.Candidates(e);var checkedLinks=state.MediaAttempts.GetValueOrDefault(e.Id,[]).Count(a=>a.State=="Kontrolleret format"&&urls.Any(u=>Hash(u.AbsoluteUri)==a.Id));
+            return new CatalogRow(title,source,CategoryOf(e),KindOf(e),p,statusText,urls.Length,checkedLinks,string.Join(" / ",urls.Select(DirectMedia.Format).Distinct()));
         }).ToArray();
     }
     internal static CatalogRow[] FilterCatalog(CatalogRow[] rows,string? type,string? query){
@@ -90,16 +91,23 @@ internal partial class Engine{
             });
     }
     static async Task<DirectCheck> VerifyDirect(Entry entry,CancellationToken ct){
-        string error="Ingen gyldig MP4-prøve.";
-        foreach(var url in new[]{entry.Url}.Concat(entry.Alternatives)){
+        var attempts=new List<MediaAttempt>();
+        string error="Ingen gyldig direkte medieadresse.";
+        var origin=Check(entry.Url);
+        foreach(var url in new[]{entry.Url}.Concat(entry.Alternatives).Distinct(StringComparer.Ordinal).Take(20)){
+            if(!DirectMedia.TryAddress(origin,url,out var uri))continue;
+            var format=DirectMedia.Format(uri);
             try{
-                var bytes=await Get(url,ct,true);
-                if(bytes.Length>=100&&bytes.AsSpan(4,4).SequenceEqual("ftyp"u8))return new(url,"");
+                var result=await DirectMedia.Validate(uri,ct);
+                attempts.Add(new(Hash(uri.AbsoluteUri),format,result.Valid?"Kontrolleret format":"Afvist",result.Detail,Now));
+                if(result.Valid)return new(uri.AbsoluteUri,"",Attempts:attempts.ToArray());
+                error=result.Detail;
             }catch(Exception ex) when(!ct.IsCancellationRequested){
-                error=Error(ex);if(IsRateLimit(error))return new(null,error,false,true);
+                error=Error(ex);attempts.Add(new(Hash(uri.AbsoluteUri),format,"Fejl",error,Now));
+                if(IsRateLimit(error)||error is "HTTP 401" or "HTTP 403")return new(null,error,false,IsRateLimit(error),attempts.ToArray());
             }
         }
-        return new(null,error);
+        return new(null,error,Attempts:attempts.ToArray());
     }
     async Task ImportDirectWorkers(Entry[] items,Settings cfg,IProgress<double>? progress,CancellationToken ct){
         var jobs=items.Select(e=>new ImportJob(e,state.Owners.GetValueOrDefault(e.Id,"Enkeltkilde"),Check(e.Url).Host,LaneOf(e))).ToArray();
@@ -128,6 +136,7 @@ internal partial class Engine{
                 var key=(job.Provider,job.Lane);
                 remaining.Remove(job);
                 entry.Checked=Now;
+                if(result.Attempts!=null)state.MediaAttempts[entry.Id]=result.Attempts;
                 if(result.RateLimited){
                     blocked.Add(job.Host);
                     state.HostPause[job.Host]=Now+1800;

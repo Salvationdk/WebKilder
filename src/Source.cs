@@ -31,12 +31,12 @@ internal static class Source {
         try{await sock.ConnectAsync(ip,443,ct);return new NetworkStream(sock,true);}catch{sock.Dispose();throw;}
     }});
     static readonly HttpClient Known=new(new SocketsHttpHandler{AllowAutoRedirect=false,PooledConnectionLifetime=TimeSpan.FromMinutes(5)});
-    public static async Task<byte[]> Get(string url,CancellationToken ct,bool sample=false,int limit=8000000){
+    public static async Task<byte[]> Get(string url,CancellationToken ct,bool sample=false,int limit=8000000,bool authorizedDirect=false){
         var u=Check(url);
-        var client=Flix(u)||u.Host.EndsWith(".interkh.com",StringComparison.Ordinal)||u.Host=="api.insertunit.ws"||u.Host.EndsWith(".strem.io",StringComparison.Ordinal)?Known:Guarded;
+        var client=!authorizedDirect&&(Flix(u)||u.Host.EndsWith(".interkh.com",StringComparison.Ordinal)||u.Host=="api.insertunit.ws"||u.Host.EndsWith(".strem.io",StringComparison.Ordinal))?Known:Guarded;
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);timeout.CancelAfter(TimeSpan.FromSeconds(22));
         using var req=new HttpRequestMessage(HttpMethod.Get,u);
-        req.Headers.UserAgent.ParseAdd(Flix(u)?"WebKilder/0.2":"VLC/3.0.24 LibVLC/3.0.24");
+        req.Headers.UserAgent.ParseAdd(authorizedDirect?"WebKilder/0.8":Flix(u)?"WebKilder/0.2":"VLC/3.0.24 LibVLC/3.0.24");
         if(sample){limit=65536;req.Headers.Range=new(0,limit-1);}
         using var res=await client.SendAsync(req,HttpCompletionOption.ResponseHeadersRead,timeout.Token);
         res.EnsureSuccessStatusCode();
@@ -81,15 +81,15 @@ internal static class Source {
         Dictionary<string,Entry> rows=[];
         foreach(Match a in Regex.Matches(html,@"<a\s+([^>]{1,4096})>",RegexOptions.IgnoreCase)){
             var tag=a.Groups[1].Value;
-            if(!Uri.TryCreate(u,Attr(tag,"href"),out var link)||link.Host!=u.Host||!link.AbsolutePath.EndsWith(".mp4",StringComparison.OrdinalIgnoreCase)||link.Scheme!="https"||!link.IsDefaultPort||link.UserInfo!="")continue;
+            if(!DirectMedia.TryAddress(u,Attr(tag,"href"),out var link))continue;
             string name=Attr(tag,"data-title");
-            if(name=="")name=Uri.UnescapeDataString(link.Segments.Last()[..^4]).Replace('_',' ');
+            if(name=="")name=Uri.UnescapeDataString(Path.GetFileNameWithoutExtension(link.Segments.Last())).Replace('_',' ');
             var episode=Regex.Match(name,@"(?i)\bS(\d{1,3})E(\d{1,4})\b");
             var id="mp"+Hash(u.Host+name.ToUpperInvariant())[..20];
-            if(rows.TryGetValue(id,out var old)){if(!old.Alternatives.Contains(link.AbsoluteUri))old.Alternatives.Add(link.AbsoluteUri);continue;}
+            if(rows.TryGetValue(id,out var old)){if(old.Url!=link.AbsoluteUri&&!old.Alternatives.Contains(link.AbsoluteUri))old.Alternatives.Add(link.AbsoluteUri);continue;}
             rows[id]=new(id,episode.Success?name[..episode.Index].TrimEnd(' ','.','-'):name,"",link.AbsoluteUri,episode.Success,Attr(tag,"data-genre"),episode.Success?int.Parse(episode.Groups[1].Value):-1,episode.Success?int.Parse(episode.Groups[2].Value):-1,Attr(tag,"data-type")=="andet");
         }
-        if(rows.Count==0)throw new InvalidDataException("Ingen direkte MP4-links på samme domæne.");
+        if(rows.Count==0)throw new InvalidDataException("Ingen direkte MP4- eller HLS-links på samme domæne.");
         return new(rows.Values.ToList(),1);
     }
 }

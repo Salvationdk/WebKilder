@@ -15,8 +15,8 @@ internal static class FeedCatalog{
         var feeds=new List<Feed>();
         foreach(var line in (text??"").Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries)){
             var parts=line.Split('|',3,StringSplitOptions.TrimEntries);
-            if(parts.Length!=3||parts[0].Length==0||parts[0].Length>100||parts[1] is not ("html" or "m3u"))
-                throw new InvalidDataException("Brug navn | html eller m3u | HTTPS-adresse.");
+            if(parts.Length!=3||parts[0].Length==0||parts[0].Length>100||parts[1] is not ("html" or "m3u" or "json"))
+                throw new InvalidDataException("Brug navn | html, m3u eller json | HTTPS-adresse.");
             var url=Check(parts[2]);
             var id=Hash(parts[1]+"|"+url.AbsoluteUri);
             if(feeds.Any(x=>x.Id==id))throw new InvalidDataException("Samme katalog er angivet flere gange.");
@@ -28,13 +28,13 @@ internal static class FeedCatalog{
     }
     internal static async Task<List<Entry>> Read(Feed feed,CancellationToken ct){
         var root=Check(feed.Url);
-        var text=await Text(feed.Url,ct);
-        var rows=feed.Format=="html"?Direct(root,text).Items:ParseM3u(root,text);
-        if(rows.Count==0)throw new InvalidDataException("Ingen direkte MP4-titler fundet.");
+        var text=System.Text.Encoding.UTF8.GetString(await Get(feed.Url,ct,authorizedDirect:true)).TrimStart('\ufeff');
+        var rows=feed.Format switch{"html"=>Direct(root,text).Items,"json"=>DirectMedia.ParseJson(root,text),_=>ParseM3u(root,text)};
+        if(rows.Count==0)throw new InvalidDataException("Ingen direkte medietitler fundet.");
         return rows.Select(e=>e with{Id="mp"+Hash(feed.Id+"|"+e.Id)[..24]}).ToList();
     }
     internal static List<Entry> ParseM3u(Uri root,string text){
-        if(!text.TrimStart().StartsWith("#EXTM3U",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Ugyldigt M3U-katalog.");
+        if(!text.TrimStart().StartsWith("#EXTM3U",StringComparison.OrdinalIgnoreCase)||text.Split('\n').Any(l=>l.TrimStart().StartsWith("#EXT-X-",StringComparison.OrdinalIgnoreCase)))throw new InvalidDataException("Forventet et M3U-titelkatalog, ikke en HLS-afspilningsliste.");
         var rows=new Dictionary<string,Entry>();
         string? title=null;string genre="";
         foreach(var raw in text.Split('\n')){
@@ -47,7 +47,7 @@ internal static class FeedCatalog{
             }
             if(line.Length==0||line.StartsWith('#'))continue;
             var name=title;title=null;
-            if(string.IsNullOrWhiteSpace(name)||!Uri.TryCreate(root,line,out var uri)||uri.Host!=root.Host||uri.Scheme!="https"||!uri.IsDefaultPort||uri.UserInfo!=""||!uri.AbsolutePath.EndsWith(".mp4",StringComparison.OrdinalIgnoreCase))continue;
+            if(string.IsNullOrWhiteSpace(name)||!DirectMedia.TryAddress(root,line,out var uri))continue;
             var episode=Regex.Match(name,@"(?i)\bS(\d{1,3})E(\d{1,4})\b");
             var id="mp"+Hash(root.Host+"|"+name.ToUpperInvariant())[..24];
             if(rows.TryGetValue(id,out var previous)){if(!previous.Alternatives.Contains(uri.AbsoluteUri)&&previous.Url!=uri.AbsoluteUri)previous.Alternatives.Add(uri.AbsoluteUri);continue;}
