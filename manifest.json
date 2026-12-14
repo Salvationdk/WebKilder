@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.8.0.0",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/Salvationdk/WebKilder/main/WebKilder-0.8.0.0.zip",
+        "checksum": "D4792D974984D25B7B54FB5BE9077B0B",
+        "timestamp": "2026-12-14T17:21:57.696741Z",
+        "changelog": "Beta: generelle MP4/HLS-kataloger, JSON-format, alternative direkte adresser og formatkontrol. CI-testet; serverintegration ikke verificeret."
+      },
+      {
         "version": "0.7.1.0",
         "targetAbi": "12.4.0.0",
         "sourceUrl": "https://raw.githubusercontent.com/Salvationdk/WebKilder/main/WebKilder-0.7.1.0.zip",
