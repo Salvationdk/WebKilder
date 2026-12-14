@@ -31,6 +31,14 @@ Check(!Engine.Eligible(RunMode.ImportMissing,0,null,true,1000000)&&Engine.Eligib
 var filtered=Engine.FilterCatalog(new[]{new CatalogRow("Test Film","Kilde","Drama","Film",false,"Ikke publiceret"),new CatalogRow("Test Serie","Kilde","Drama","Serie",false,"Ikke publiceret")},"Film","test");
 Check(filtered.Length==1&&filtered[0].Type=="Film","Catalog filters");
 var assembly=typeof(Plugin).Assembly;
+var links = Source.ReadPlayerLinks("""
+<button data-src="https://vidcore.net/movie/5?auth=hidden" data-idx="2">Link - 3</button>
+<button data-src="https://vidup.to/a">Link - 17</button>
+<button data-src="https://vidup.to/b">Link - 22</button>
+<button data-src="javascript:alert(1)">Link - 23</button>
+""");
+Check(links.SequenceEqual(new[]{new PlayerLink(3,"vidcore.net"),new PlayerLink(17,"vidup.to"),new PlayerLink(22,"vidup.to")}),
+    "Player links list hosts without exposing tokens or merging separate link numbers");
 Check(assembly.GetName().Version?.ToString()=="0.8.1.0","Published DLL assembly version");
 using(var resource=assembly.GetManifestResourceStream("WebKilder.web.html"))
 using(var reader=new StreamReader(resource??throw new Exception("Missing embedded web UI")))

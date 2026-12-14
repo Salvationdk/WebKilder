@@ -153,6 +153,12 @@ async function load(){
  el('AllCategories').checked=categoryMode==='All';renderCategories();
  await status();}catch{el('State').textContent='Kunne ikke hente indstillinger.';}
 }
+el('PlayerLinks').onclick=async()=>{
+ const output=el('PlayerList');
+ output.textContent='Læser titelsiden …';
+ try { output.textContent=await request('PlayerLinks',{Address:el('TitleUrl').value.trim()}); }
+ catch { output.textContent='Kunne ikke hente afspillerne.'; }
+};
 el('Probe').onclick=async()=>{
  el('Info').textContent='Undersøger …';
  try{el('Info').textContent=await request('Probe',{Source:el('Source').value.trim(),UseMultipleSources:el('UseMultipleSources').checked,CatalogSources:el('CatalogSources').value.trim()});}

@@ -19,6 +19,12 @@
 <details><summary>Seneste synkroniseringer</summary><div id="wkHistory"></div></details>
 </section>
 <form id="wkForm">
+<details>
+<summary>Se afspillere for en titel</summary>
+<label>Adresse til film eller serie <input type="url" id="wkTitleUrl"></label>
+<button type="button" class="raised" id="wkPlayerLinks">Vis afspillere</button>
+<pre id="wkPlayerList" style="white-space:pre-wrap" role="status"></pre>
+</details>
 <h2>1. Katalogkilder</h2>
 <p><label><input type="checkbox" id="wkUseMultipleSources"> Brug flere selvstændige kataloger</label></p>
 <p>Tilføj kataloger med navn, format og offentlig HTTPS-adresse. Kun kataloger, du har tilladelse til at anvende, med direkte MP4- eller HLS-links på samme domæne. HTML-adapteren genbruges på websites med samme struktur. JSON-formatet følger det dokumenterede WebKilder-items-format; en udbyders vilkårlige API kræver en separat adapter.</p>

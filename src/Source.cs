@@ -13,7 +13,7 @@ internal record Entry(string Id,string Title,string Year,string Url,bool Show=fa
     public int Miss {get;set;}
 }
 internal record PageData(List<Entry> Items,int Total);
-internal static class Source {
+internal static partial class Source {
     public static string Hash(string s)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(s))).ToLowerInvariant();
     public static string Error(Exception e)=>e switch{HttpRequestException h=>"HTTP "+(h.StatusCode is {} c?((int)c).ToString():"forbindelsesfejl"),OperationCanceledException=>"Afbrudt eller timeout",InvalidDataException=>e.Message,_=>e.GetType().Name};
     public static bool Flix(Uri u)=>u.Host is "daddylive.day" or "daddylive.li" or "daddylive.at" or "warflix.cv" or "warflix.im";

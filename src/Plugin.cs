@@ -111,6 +111,27 @@ public class WebController(ILibraryManager library):ControllerBase {
         if(!P.Engine.RequestRetry(P.Configuration,library))return Conflict("Synkronisering er allerede aktiv.");
         return Accepted();
     }
+    public sealed record PlayerLinkProbe(string Address);
+
+    [HttpPost("PlayerLinks")]
+    public async Task<ContentResult> PlayerLinks([FromBody] PlayerLinkProbe input, CancellationToken token)
+    {
+        try
+        {
+            var uri = Source.Check(input.Address.Trim());
+            if (!Source.Flix(uri) || !Regex.IsMatch(uri.AbsolutePath, @"^/flix/(film|series)=\d+(?:-[a-zA-Z0-9]+)?/?$"))
+                return Content("Indtast adressen på en film eller serie på en kendt Flix-kilde.", "text/plain");
+
+            var players = Source.ReadPlayerLinks(await Source.Text(uri.GetLeftPart(UriPartial.Path), token));
+            return Content(players.Count == 0 ? "Ingen afspillerknapper fundet." :
+                string.Join("\n", players.Select(player => $"Link {player.Number} · {player.Host}")), "text/plain");
+        }
+        catch (Exception ex) when (!token.IsCancellationRequested)
+        {
+            return Content("Titelsiden kunne ikke læses · " + Source.Error(ex), "text/plain");
+        }
+    }
+
     [HttpPost("Probe")]
     public async Task<ContentResult> Probe([FromBody] Settings input,CancellationToken token){
         try{
