@@ -1,6 +1,6 @@
 <div id="wkPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button">
 <div data-role="content"><div class="content-primary" style="max-width:48rem;margin:auto;padding:2em">
-<h1>WebKilder · 0.4</h1>
+<h1>WebKilder · 0.5 beta</h1>
 <section aria-label="Synkroniseringsoverblik" style="margin-bottom:2em">
 <h2>Dashboard</h2>
 <div id="wkCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:.8em"></div>
@@ -9,8 +9,13 @@
 <details><summary>Seneste synkroniseringer</summary><div id="wkHistory"></div></details>
 </section>
 <form id="wkForm">
-<h2>1. Hjemmeside</h2>
-<input is="emby-input" type="url" required id="wkSource" aria-label="Adresse" placeholder="https://daddylive.day/">
+<h2>1. Katalogkilder</h2>
+<p><label><input type="checkbox" id="wkUseMultipleSources"> Brug flere selvstændige kataloger</label></p>
+<p>Tilføj én kilde pr. linje: navn | html eller m3u | offentlig HTTPS-adresse. Kun kataloger, du har tilladelse til at anvende, med direkte MP4-links på samme domæne. HTML-adapteren genbruges på websites med samme struktur.</p>
+<textarea id="wkCatalogSources" rows="5" style="width:100%" placeholder="Mit katalog | html | https://example.org/catalog"></textarea>
+<div id="wkSources" role="status"></div>
+<h3>Tidligere enkeltkilde</h3>
+<input is="emby-input" type="url" id="wkSource" aria-label="Adresse" placeholder="https://daddylive.day/">
 <button is="emby-button" type="button" class="raised" id="wkProbe">Undersøg siden</button>
 <p id="wkInfo" style="white-space:pre-wrap" role="status"></p>
 <input is="emby-input" id="wkBackups" label="Alternative Flix-adresser, adskilt med komma" placeholder="Valgfrit">
@@ -28,7 +33,11 @@
 <p>Vælg dansk og en undertekst-udbyder i Jellyfins biblioteker. Jellyfins planlagte opgave finder manglende tekster på tværs af konfigurerede biblioteker.</p>
 <button is="emby-button" type="button" class="raised" id="wkSubtitleSearch">Søg efter manglende tekster</button>
 <p id="wkSubtitleTask" role="status"></p></section>
+<details><summary id="wkPendingSummary">Ikke publicerede katalogtitler</summary><div id="wkPending" style="max-height:24rem;overflow:auto"></div></details>
+<details><summary id="wkMissingSummary">Danske sidecar-tekster ikke verificeret</summary><div id="wkMissing" style="max-height:24rem;overflow:auto"></div></details>
+<details><summary id="wkRetrySummary">Fejlede importer</summary><div id="wkRetry" style="max-height:24rem;overflow:auto"></div><button type="button" is="emby-button" class="raised" id="wkRetryFailed">Prøv fejlede titler igen</button></details>
 <h2>3. Organisering</h2>
+<label><input type="checkbox" id="wkWriteNfo"> Opret NFO med kendt titel og år for nye kataloger</label>
 <p>Stier skal være synlige for Jellyfin-serveren. Tomme felter anvender standardmapperne.</p>
 <label for="wkMoviesPath">Film</label><input is="emby-input" id="wkMoviesPath" placeholder="Standard: Bibliotek/Film">
 <label for="wkShowsPath">Serier</label><input is="emby-input" id="wkShowsPath" placeholder="Standard: Bibliotek/Serier">
@@ -41,6 +50,9 @@
 <p><label><input type="checkbox" id="wkScan"> Scan Jellyfin-biblioteker efter ændringer</label></p>
 <input is="emby-input" type="url" required id="wkLocalUrl" label="Jellyfins lokale HTTP-adresse inkl. eventuel basissti" placeholder="http://127.0.0.1:8096">
 <label><input type="checkbox" id="wkEnabled"> Aktivér automatisk import</label>
+<p>Synkroniseringsinterval (ændrer kun WebKilders egen planlagte opgave)</p>
+<select id="wkInterval"><option value="30">30 min.</option><option value="60">1 time</option><option value="180">3 timer</option><option value="360">6 timer</option><option value="720">12 timer</option><option value="1440">24 timer</option></select>
+<button is="emby-button" type="button" class="raised" id="wkApplyInterval">Anvend interval</button><p id="wkSchedule" role="status"></p>
 <p><button is="emby-button" class="raised button-submit" type="submit">Gem valg</button>
 <button is="emby-button" type="button" class="raised" id="wkStart">Synkronisér nu</button>
 <button is="emby-button" type="button" class="raised" id="wkStop">Stop</button>

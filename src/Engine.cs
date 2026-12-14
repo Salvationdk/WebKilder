@@ -19,6 +19,10 @@ internal class State {
     public long Pause {get;set;}
     public Dictionary<string,long> Checks {get;set;}=[];
     public List<SyncReport> History {get;set;}=[];
+    public Dictionary<string,FeedStatus> FeedStatuses {get;set;}=[];
+    public Dictionary<string,string> Owners {get;set;}=[];
+    public Dictionary<string,RetryEntry> Retry {get;set;}=[];
+    public Dictionary<string,SubtitlePending> SubtitlePending {get;set;}=[];
 }
 internal partial class Engine {
     readonly string root,db;
@@ -60,7 +64,7 @@ internal partial class Engine {
         var provider=flix?"flix":Hash(primary.AbsoluteUri);
         if(provider!=state.Provider){
             state.Section=0;state.Page=1;state.Seen.Clear();state.Provider=provider;
-            state.Catalog.Clear();state.Checks.Clear();state.Pause=0;
+            state.Catalog.Clear();state.Checks.Clear();state.Retry.Clear();state.Owners.Clear();state.Pause=0;
         }
         var prefs=Hash(JsonSerializer.Serialize(new{cfg.Filter,cfg.CategoryMode,cfg.SelectedCategories,cfg.External,cfg.LocalUrl,cfg.MoviesPath,cfg.ShowsPath,cfg.OtherPath,cfg.Movies,cfg.Shows,cfg.Other,cfg.ByGenre}));
         if(state.Preferences!=prefs){
@@ -127,6 +131,7 @@ internal partial class Engine {
         else if(File.ReadAllText(dest).Trim()!=url){Write(dest,url+"\n");changed++;}
         state.Paths[id]=path;
         state.Locations[id]=dest;
+        if(cfg.UseMultipleSources&&cfg.WriteNfo)TryWriteNfo(dest,e,season,ep);
         if(sub!=""&&!File.Exists(Path.ChangeExtension(dest,"da.vtt"))){Write(Path.ChangeExtension(dest,"da.vtt"),sub);changed++;}
     }
     async Task Import(Entry e,Settings cfg,string prefix,CancellationToken ct){
@@ -175,7 +180,7 @@ internal partial class Engine {
             if(e.Show)await Task.Delay(1000,ct);
         }
     }
-    public async Task Run(Settings cfg,ILibraryManager? library,IProgress<double>? progress,CancellationToken token){
+    public async Task Run(Settings cfg,ILibraryManager? library,IProgress<double>? progress,CancellationToken token,bool retryOnly=false){
         if(!cfg.Enabled){message="Import er slået fra.";return;}
         lock(gate){if(active!=null)return;active=CancellationTokenSource.CreateLinkedTokenSource(token);}
         var ct=active.Token;
@@ -186,8 +191,20 @@ internal partial class Engine {
             var prefix=local.AbsoluteUri.TrimEnd('/')+"/WebKilder/Play/";
             var folders=LibraryFolders(cfg);
             foreach(var folder in folders.Values)Directory.CreateDirectory(folder);
-            await Catalog(cfg,ct);Save(); UpdateDashboard();
-            var items=state.Catalog.Values.Where(e=>(e.Show?cfg.Shows:e.Other?cfg.Other:cfg.Movies)&&e.Checked<Now-604800).OrderBy(e=>e.Checked).Take(25).ToArray();
+            if(cfg.UseMultipleSources){
+                var feeds=FeedCatalog.ParseSources(cfg.CatalogSources);
+                if(state.Provider!="multi-v1"){
+                    state.Provider="multi-v1";state.Catalog.Clear();state.Owners.Clear();state.Retry.Clear();
+                    state.Seen.Clear();state.Checks.Clear();state.Section=0;state.Page=1;state.Pause=0;
+                }
+                if(!retryOnly)await SyncFeeds(cfg,feeds,ct);
+            }else await Catalog(cfg,ct);
+            Save(); UpdateDashboard();
+            var allowed=cfg.UseMultipleSources?FeedCatalog.ParseSources(cfg.CatalogSources).Select(x=>x.Id).ToHashSet():null;
+            var items=state.Catalog.Values.Where(e=>(e.Show?cfg.Shows:e.Other?cfg.Other:cfg.Movies)
+                &&(!cfg.UseMultipleSources||state.Owners.TryGetValue(e.Id,out var owner)&&allowed!.Contains(owner))
+                &&(cfg.UseMultipleSources?(retryOnly?state.Retry.ContainsKey(e.Id):state.Retry.TryGetValue(e.Id,out var retry)?retry.NextAttempt<=Now:e.Checked<Now-604800):e.Checked<Now-604800))
+                .OrderBy(e=>cfg.UseMultipleSources&&state.Retry.TryGetValue(e.Id,out var retry)?retry.NextAttempt:e.Checked).Take(25).ToArray();
             int i=0,rejections=0;
             foreach(var e in items){
                 ct.ThrowIfCancellationRequested();
@@ -195,10 +212,10 @@ internal partial class Engine {
                 message=$"Tester {++i}/{items.Length} · {e.Title}\n{state.Catalog.Count} i kataloget · {created} nye filer · {failed} fejl";
                 percent=100d*i/(items.Length+1); progress?.Report(percent); UpdateDashboard();
                 e.Checked=Now;
-                try{await Import(e,cfg,prefix,ct);rejections=0;}
+                try{await Import(e,cfg,prefix,ct);rejections=0;if(cfg.UseMultipleSources)state.Retry.Remove(e.Id);}
                 catch(OperationCanceledException) when(ct.IsCancellationRequested){e.Checked=0;throw;}
                 catch(Exception ex) when(!ct.IsCancellationRequested){
-                    last=Error(ex);failed++;e.Checked=Now-601200;
+                    last=Error(ex);failed++;e.Checked=Now-601200;if(cfg.UseMultipleSources)RememberFailure(e,last);
                     if(last=="HTTP 422"&&++rejections>=2){state.Pause=Now+1800;last="HTTP 422 · pause i 30 minutter";break;}
                 }
                 if(i%5==0)Save();

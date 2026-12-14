@@ -29,6 +29,9 @@ public class Settings : BasePluginConfiguration {
     public string Filter {get;set;}="";
     public string CategoryMode {get;set;}="Legacy";
     public string[] SelectedCategories {get;set;}=[];
+    public bool UseMultipleSources {get;set;}
+    public string CatalogSources {get;set;}="";
+    public bool WriteNfo {get;set;}=true;
     public string MoviesPath {get;set;}="";
     public string ShowsPath {get;set;}="";
     public string OtherPath {get;set;}="";
@@ -62,9 +65,23 @@ public class WebController(ILibraryManager library):ControllerBase {
     public ContentResult Status()=>Content(P.Engine.Status(),"text/plain");
     [HttpGet("Dashboard")]
     public IActionResult Dashboard()=>Ok(P.Engine.GetDashboard(P.Configuration));
+    [HttpPost("RetryFailed")]
+    public IActionResult RetryFailed(){
+        if(!P.Configuration.Enabled||!P.Configuration.UseMultipleSources)return BadRequest("Aktivér katalogtilstand og gem først.");
+        if(!P.Engine.RequestRetry(P.Configuration,library))return Conflict("Synkronisering er allerede aktiv.");
+        return Accepted();
+    }
     [HttpPost("Probe")]
     public async Task<ContentResult> Probe([FromBody] Settings input,CancellationToken token){
         try{
+            if(input.UseMultipleSources){
+                var results=new List<string>();
+                foreach(var feed in FeedCatalog.ParseSources(input.CatalogSources)){
+                    try{var items=await FeedCatalog.Read(feed,token);results.Add($"{feed.Name}: {items.Count} titler");}
+                    catch(Exception ex) when(!token.IsCancellationRequested){results.Add($"{feed.Name}: {Source.Error(ex)}");}
+                }
+                return Content(string.Join("\n",results),"text/plain");
+            }
             var page=await Source.Page(input.Source,0,1,token);
             var shows=page.Items.Count(i=>i.Show);
             return Content($"Side 1 af {page.Total} · {page.Items.Count-shows} øvrige videoer/film og {shows} serier eller afsnit.\n"+string.Join(" · ",page.Items.Take(6).Select(i=>i.Title))+"\nAfspilning testes under import.","text/plain");

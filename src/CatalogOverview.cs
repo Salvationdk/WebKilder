@@ -15,6 +15,7 @@ internal partial class Engine {
     // Only the sync worker performs disk IO; status polling reads the immutable result.
     void RefreshSubtitleOverview(){
         int local=0,unknown=0,unavailable=0;
+        var pending=new Dictionary<string,SubtitlePending>();
         foreach(var (id,path) in state.Paths){
             try{
                 var file=state.Locations.GetValueOrDefault(id,Path.Combine(root,path));
@@ -22,9 +23,10 @@ internal partial class Engine {
                 var stem=Path.GetFileNameWithoutExtension(file);
                 var dir=Path.GetDirectoryName(file)!;
                 if(Directory.EnumerateFiles(dir).Any(f=>Path.GetFileName(f).StartsWith(stem+".",PathComparison)&&IsDanishSidecar(Path.GetFileName(f)[(stem.Length+1)..])))local++;
-                else unknown++;
+                else {unknown++;pending[id]=state.SubtitlePending.TryGetValue(id,out var prior)?prior with {Title=stem,LastChecked=Now}:new(stem,Now,Now);}
             }catch(IOException){unavailable++;}catch(UnauthorizedAccessException){unavailable++;}
         }
+        state.SubtitlePending=pending;
         subtitleOverview=new(local,unknown,unavailable);
     }
     internal static bool IsDanishSidecar(string path){

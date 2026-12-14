@@ -1,14 +1,14 @@
 namespace WebKilder;
 
 internal record SyncReport(DateTimeOffset Started,DateTimeOffset Finished,bool Cancelled,int Added,int Removed,int Created,int Changed,int Failed);
-internal record DashboardSnapshot(bool Running,double Progress,int Films,int Series,int Other,int Published,int Added,int Removed,int Created,int Changed,int Failed,string Message,SyncReport[] History,CategoryCount[] Categories,SubtitleOverview Subtitles);
+internal record DashboardSnapshot(bool Running,double Progress,int Films,int Series,int Other,int Published,int Added,int Removed,int Created,int Changed,int Failed,string Message,SyncReport[] History,CategoryCount[] Categories,SubtitleOverview Subtitles,FeedStatus[] Sources,RetryEntry[] RetryQueue,SubtitlePending[] PendingSubtitles,int PendingSubtitleCount,int RetryCount,PendingTitle[] Unpublished,int UnpublishedCount);
 internal partial class Engine {
     DateTimeOffset started;
     double percent;
     volatile DashboardSnapshot? dashboard;
     void UpdateDashboard(){
         // Called only by the sync worker or during construction; HTTP readers never enumerate mutable state.
-        dashboard=new(active!=null,percent,state.Catalog.Values.Count(x=>!x.Show&&!x.Other),state.Catalog.Values.Count(x=>x.Show),state.Catalog.Values.Count(x=>!x.Show&&x.Other),state.Paths.Count,added,removed,created,changed,failed,message,state.History.ToArray(),CategoryCounts(),subtitleOverview);
+        dashboard=new(active!=null,percent,state.Catalog.Values.Count(x=>!x.Show&&!x.Other),state.Catalog.Values.Count(x=>x.Show),state.Catalog.Values.Count(x=>!x.Show&&x.Other),state.Paths.Count,added,removed,created,changed,failed,message,state.History.ToArray(),CategoryCounts(),subtitleOverview,state.FeedStatuses.Values.OrderBy(x=>x.Name).ToArray(),state.Retry.Values.OrderBy(x=>x.NextAttempt).Take(100).ToArray(),state.SubtitlePending.Values.OrderBy(x=>x.FirstSeen).Take(100).ToArray(),state.SubtitlePending.Count,state.Retry.Count,UnpublishedTitles().Take(100).ToArray(),UnpublishedTitles().Length);
     }
     public object GetDashboard(Settings cfg){
         var snapshot=dashboard!;
