@@ -1,0 +1,222 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using MediaBrowser.Controller.Library;
+using static WebKilder.Source;
+namespace WebKilder;
+internal record Playback(string Imdb,int Season,int Ep,string Prefix);
+internal class State {
+    public Dictionary<string,Entry> Catalog {get;set;}=[];
+    public ConcurrentDictionary<string,Playback> Play {get;set;}=new();
+    public Dictionary<string,string> Paths {get;set;}=[];
+    public Dictionary<string,string> Locations {get;set;}=[];
+    public HashSet<string> Seen {get;set;}=[];
+    public int Section {get;set;}
+    public int Page {get;set;}=1;
+    public string Preferences {get;set;}="";
+    public string Provider {get;set;}="";
+    public string Summary {get;set;}="Klar. Vælg en kilde og gem.";
+    public long Pause {get;set;}
+    public Dictionary<string,long> Checks {get;set;}=[];
+    public List<SyncReport> History {get;set;}=[];
+}
+internal partial class Engine {
+    readonly string root,db;
+    readonly State state;
+    readonly object gate=new();
+    CancellationTokenSource? active;
+    volatile string message;
+    readonly Dictionary<string,string[]> genres;
+    public Engine(string data){
+        root=Path.Combine(data,"Bibliotek");
+        db=Path.Combine(data,"webkilder-v2.json");
+        state=File.Exists(db)?JsonSerializer.Deserialize<State>(File.ReadAllText(db))??new():new();
+        using var g=typeof(Engine).Assembly.GetManifestResourceStream("WebKilder.kategorier.json")!;
+        genres=JsonSerializer.Deserialize<Dictionary<string,string[]>>(g)!;
+        message=state.Summary;
+        RefreshSubtitleOverview();
+        UpdateDashboard();
+    }
+    public void Stop(){lock(gate)active?.Cancel();}
+    public string Status()=>message+"\nBiblioteksrod\n"+root;
+    static long Now=>DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+    static void Write(string file,string text){
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file+".tmp",text);
+        File.Move(file+".tmp",file,true);
+    }
+    void Save()=>Write(db,JsonSerializer.Serialize(state));
+    static string Safe(string name){
+        var s=Regex.Replace(name,@"[\x00-\x1f<>:""/\\|?*]"," ").Trim(' ','.');
+        return s.Length==0?"Ukendt":s[..Math.Min(95,s.Length)].TrimEnd(' ','.');
+    }
+    static string Category(string genre)=>genre.Trim().ToLowerInvariant() switch{
+        "comedy"=>"Komedie","crime"=>"Krimi","adventure"=>"Eventyr","family"=>"Familie","horror"=>"Gyser","science fiction"=>"Sci-fi","romance"=>"Romantik","documentary"=>"Dokumentar",""=>"Øvrige",_=>genre.Trim()};
+    int added,changed,removed,links,failed,created;
+    string last="";
+    async Task Catalog(Settings cfg,CancellationToken ct){
+        var primary=Check(cfg.Source.Trim());
+        var flix=Flix(primary);
+        var provider=flix?"flix":Hash(primary.AbsoluteUri);
+        if(provider!=state.Provider){
+            state.Section=0;state.Page=1;state.Seen.Clear();state.Provider=provider;
+            state.Catalog.Clear();state.Checks.Clear();state.Pause=0;
+        }
+        var prefs=Hash(JsonSerializer.Serialize(new{cfg.Filter,cfg.CategoryMode,cfg.SelectedCategories,cfg.External,cfg.LocalUrl,cfg.MoviesPath,cfg.ShowsPath,cfg.OtherPath,cfg.Movies,cfg.Shows,cfg.Other,cfg.ByGenre}));
+        if(state.Preferences!=prefs){
+            foreach(var item in state.Catalog.Values)item.Checked=0;
+            state.Checks.Clear();state.Preferences=prefs;
+        }
+        var mirrors=new[]{cfg.Source}.Concat((cfg.Backups??"").Split(',',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).Where(b=>flix&&Flix(Check(b)))).Distinct().Take(5).ToList();
+        for(int i=0;i<24;i++){
+            int section=state.Section,number=state.Page;
+            message=$"Henter katalog · {Sections[section]} side {number} · {state.Catalog.Count} titler";
+            PageData? result=null;
+            foreach(var site in mirrors){
+                try{result=await Page(site,section,number,ct);break;}
+                catch(Exception e) when(!ct.IsCancellationRequested){last=Error(e);}
+            }
+            if(result==null){failed++;break;}
+            foreach(var item in result.Items){
+                state.Seen.Add(item.Id);
+                if(state.Catalog.TryGetValue(item.Id,out var old)){
+                    item.Checked=old.Checked;item.Imdb=old.Imdb;item.ResolvedGenre=old.ResolvedGenre;item.Miss=old.Miss;
+                    if(old.Url!=item.Url){links++;item.Checked=0;}
+                    if(item.Genre=="")state.Catalog[item.Id]=item with{Genre=old.Genre};
+                    else state.Catalog[item.Id]=item;
+                }else{state.Catalog[item.Id]=item;added++;}
+            }
+            if(number<result.Total)state.Page++;
+            else{
+                state.Page=1;
+                if(!flix||++state.Section==Sections.Length){
+                    var absent=state.Catalog.Values.Count(x=>!state.Seen.Contains(x.Id));
+                    if(absent>state.Catalog.Count*0.2){
+                        last="Sikkerhed: kataloget er reduceret med mere end 20 %; gamle poster bevares.";
+                        foreach(var item in state.Catalog.Values)item.Miss=0;
+                    }else foreach(var kv in state.Catalog.ToArray()){
+                        if(state.Seen.Contains(kv.Key)){kv.Value.Miss=0;continue;}
+                        if(++kv.Value.Miss>=2){state.Catalog.Remove(kv.Key);removed++;}
+                    }
+                    state.Seen.Clear();state.Section=0;break;
+                }
+            }
+            UpdateDashboard();
+            if(i==0&&state.Catalog.Count<=20)break;
+            await Task.Delay(1000,ct);
+        }
+    }
+    internal static bool Matches(string group,Settings cfg)=>cfg.CategoryMode switch{
+        "All"=>true,
+        "Selected"=>(cfg.SelectedCategories??[]).Contains(group,StringComparer.OrdinalIgnoreCase),
+        _=>string.IsNullOrWhiteSpace(cfg.Filter)||cfg.Filter.Split(',',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).Contains(group,StringComparer.OrdinalIgnoreCase)};
+    void Publish(Settings cfg,Entry e,string group,int season,int ep,string url,string sub){
+        var id=e.Id+(season>=0?$"-{season}-{ep}":"");
+        if(!state.Paths.TryGetValue(id,out var path)){
+            var folder=e.Show?"Serier":e.Other?"Andet":"Film";
+            if(cfg.ByGenre)folder=Path.Combine(folder,Safe(group));
+            var title=Safe(e.Title)+(e.Year==""?"":" ("+e.Year+")")+(e.Id.StartsWith("mp")?"":$" [tmdbid-{e.Id.TrimStart('s')}]");
+            path=season<0?Path.Combine(folder,title,title+".strm"):Path.Combine(folder,title,$"Season {season:00}",$"{title} S{season:00}E{ep:00}.strm");
+            if(File.Exists(ResolvePath(cfg,path))&&File.ReadAllText(ResolvePath(cfg,path)).Trim()!=url)throw new InvalidDataException("Stien bruges allerede.");
+        }
+        var dest=ResolvePath(cfg,path);
+        var prior=state.Locations.GetValueOrDefault(id,Path.GetFullPath(Path.Combine(root,path)));
+        if(!string.Equals(prior,dest,PathComparison)&&File.Exists(dest)&&File.ReadAllText(dest).Trim()!=url)
+            throw new InvalidDataException("Den nye bibliotekssti indeholder allerede en anden fil.");
+        if(!File.Exists(dest)){Write(dest,url+"\n");created++;}
+        else if(File.ReadAllText(dest).Trim()!=url){Write(dest,url+"\n");changed++;}
+        state.Paths[id]=path;
+        state.Locations[id]=dest;
+        if(sub!=""&&!File.Exists(Path.ChangeExtension(dest,"da.vtt"))){Write(Path.ChangeExtension(dest,"da.vtt"),sub);changed++;}
+    }
+    async Task Import(Entry e,Settings cfg,string prefix,CancellationToken ct){
+        var group=CategoryOf(e);
+        if(e.Id.StartsWith("mp")){
+            if(!Matches(group,cfg))return;
+            foreach(var url in new[]{e.Url}.Concat(e.Alternatives)){
+                try{
+                    var b=await Get(url,ct,true);
+                    if(b.Length<100||!b.AsSpan(4,4).SequenceEqual("ftyp"u8))continue;
+                    Publish(cfg,e,group,e.Season,e.Episode,url,"");return;
+                }catch(HttpRequestException){}
+            }
+            throw new InvalidDataException("Ingen gyldig MP4-prøve.");
+        }
+        if(e.Imdb==""||group=="Øvrige"&&!genres.ContainsKey(e.Id)){
+            var html=await Text(e.Url,ct);
+            e.Imdb=Regex.Match(html,"data-id=\""+e.Id.TrimStart('s')+"\"[^>]*data-imdb=\"(tt\\d+)\"").Groups[1].Value;
+            if(group=="Øvrige")group=Category(Regex.Match(html,"<td>Genre</td>\\s*<td>([^<,]+)").Groups[1].Value);
+        }
+        e.ResolvedGenre=group;
+        if(!Matches(group,cfg))return;
+        var tracks=await Player(e.Imdb,e.Show,ct);
+        int batch=0;
+        foreach(var options in tracks.GroupBy(t=>(t.Season,t.Ep))){
+            string id=e.Id+"-"+options.Key.Season+"-"+options.Key.Ep;
+            if(state.Checks.GetValueOrDefault(id)>Now)continue;
+            if(batch++>=5){e.Checked=Now-604000;break;}
+            string cause="Ingen brugbare alternativer";
+            bool ok=false;
+            foreach(var t in options){
+                try{
+                    var master=await Verify(t,ct);
+                    string sub="";
+                    bool embedded=Lines(master).Any(DanishLine);
+                    if(!embedded)try{sub=await Subtitles(e.Imdb,t,cfg.External,ct);}catch when(!ct.IsCancellationRequested){}
+                    {
+                        string key=Hash(id)+".m3u8";
+                        state.Play[key]=new(e.Imdb,t.Season,t.Ep,prefix);
+                        Publish(cfg,e,group,t.Season,t.Ep,prefix+key,sub);
+                    }
+                    state.Checks[id]=Now+604800;ok=true;break;
+                }catch(Exception ex) when(!ct.IsCancellationRequested){cause=Error(ex);}
+            }
+            if(!ok){last=cause;failed++;state.Checks[id]=Now+3600;e.Checked=Now-601200;}
+            if(e.Show)await Task.Delay(1000,ct);
+        }
+    }
+    public async Task Run(Settings cfg,ILibraryManager? library,IProgress<double>? progress,CancellationToken token){
+        if(!cfg.Enabled){message="Import er slået fra.";return;}
+        lock(gate){if(active!=null)return;active=CancellationTokenSource.CreateLinkedTokenSource(token);}
+        var ct=active.Token;
+        added=changed=removed=links=failed=created=0;last="";
+        started=DateTimeOffset.UtcNow; percent=0; UpdateDashboard();
+        try{
+            if(!Uri.TryCreate(cfg.LocalUrl,UriKind.Absolute,out var local)||local.Scheme!="http"||local.Host!="127.0.0.1"||local.UserInfo!=""||local.Query!=""||local.Fragment!="")throw new InvalidDataException("Angiv Jellyfins lokale HTTP-adresse med 127.0.0.1.");
+            var prefix=local.AbsoluteUri.TrimEnd('/')+"/WebKilder/Play/";
+            var folders=LibraryFolders(cfg);
+            foreach(var folder in folders.Values)Directory.CreateDirectory(folder);
+            await Catalog(cfg,ct);Save(); UpdateDashboard();
+            var items=state.Catalog.Values.Where(e=>(e.Show?cfg.Shows:e.Other?cfg.Other:cfg.Movies)&&e.Checked<Now-604800).OrderBy(e=>e.Checked).Take(25).ToArray();
+            int i=0,rejections=0;
+            foreach(var e in items){
+                ct.ThrowIfCancellationRequested();
+                if(state.Pause>Now){last="Afspilleren er på pause efter HTTP 422.";break;}
+                message=$"Tester {++i}/{items.Length} · {e.Title}\n{state.Catalog.Count} i kataloget · {created} nye filer · {failed} fejl";
+                percent=100d*i/(items.Length+1); progress?.Report(percent); UpdateDashboard();
+                e.Checked=Now;
+                try{await Import(e,cfg,prefix,ct);rejections=0;}
+                catch(OperationCanceledException) when(ct.IsCancellationRequested){e.Checked=0;throw;}
+                catch(Exception ex) when(!ct.IsCancellationRequested){
+                    last=Error(ex);failed++;e.Checked=Now-601200;
+                    if(last=="HTTP 422"&&++rejections>=2){state.Pause=Now+1800;last="HTTP 422 · pause i 30 minutter";break;}
+                }
+                if(i%5==0)Save();
+                await Task.Delay(1500,ct);
+            }
+            percent=100; progress?.Report(100);
+        }catch(OperationCanceledException) when(ct.IsCancellationRequested){last="Stoppet efter ønske.";}
+        catch(Exception e){last=Error(e);failed++;}
+        finally{
+            try{
+                message=state.Summary=$"{DateTime.Now:g} · {(ct.IsCancellationRequested?"Stoppet":"Afsluttet")}\nKatalog {state.Catalog.Count} · tilføjet {added} · fjernet {removed} · nye links {links}\nBibliotek {state.Paths.Count} · nye filer {created} · opdateret {changed} · fejl {failed}\n{last}";
+                state.History.Insert(0,new SyncReport(started,DateTimeOffset.UtcNow,ct.IsCancellationRequested,added,removed,created,changed,failed));
+                if(state.History.Count>10)state.History.RemoveRange(10,state.History.Count-10);
+                RefreshSubtitleOverview();
+                Save();
+                if(cfg.Scan&&created+changed>0)library?.QueueLibraryScan();
+            }catch(Exception ex){message+="\n"+Error(ex);}
+            lock(gate){active.Dispose();active=null;UpdateDashboard();}
+        }
+    }
+}

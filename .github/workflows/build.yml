@@ -1,0 +1,29 @@
+name: Validate WebKilder
+on:
+  push:
+    branches: ['dev/**']
+    paths: ['src/**', 'tests/**', '.github/workflows/build.yml']
+  pull_request:
+    paths: ['src/**', 'tests/**', '.github/workflows/build.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check src/webkilder.js
+      - run: dotnet build src/WebKilder.csproj --configuration Release
+      - run: dotnet run --project tests/WKTests.csproj --configuration Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WebKilder-development-build
+          path: src/bin/Release/net10.0/WebKilder.dll
+          if-no-files-found: error

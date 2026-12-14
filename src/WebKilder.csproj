@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><Version>0.4.0</Version></PropertyGroup>
+<ItemGroup>
+<InternalsVisibleTo Include="WKTests"/>
+<FrameworkReference Include="Microsoft.AspNetCore.App"/>
+<PackageReference Include="Jellyfin.Controller" Version="12.4.0" ExcludeAssets="runtime"/>
+<EmbeddedResource Include="web.html;webkilder.js;kategorier.json"/>
+</ItemGroup>
+</Project>
