@@ -1,0 +1,3 @@
+namespace WebKilder;
+
+internal record DashboardSnapshot(bool Running, double Progress, int Films, int Series, int Other, int Published, int Added, int Removed, int Created, int Changed, int Failed, string Message, SyncReport[] History, CategoryCount[] Categories, SubtitleOverview Subtitles, FeedStatus[] Sources, RetryEntry[] RetryQueue, SubtitlePending[] PendingSubtitles, int PendingSubtitleCount, int RetryCount, PendingTitle[] Unpublished, int UnpublishedCount, CatalogTypes Types, CatalogRow[] Catalog, string Mode, string Section, int NextPage, int PagesInPass, bool CatalogComplete, int DirectCatalogCount, int AwaitingAddressCount, MediaSummary Media);

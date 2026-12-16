@@ -1,0 +1,86 @@
+name: WebKilder recovered 0.8.4
+on:
+  push:
+    branches: [dev/source-recovery]
+    paths: [recovery/084/**, .github/workflows/recovered-084.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: recovery/084
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and verify plugin source
+        run: |
+          dotnet build src/WebKilder.csproj -c Release
+          dotnet run --project tests/WKTests.csproj -c Release
+          node --check src/webkilder.js
+          node tests/ui/test_native_ui.cjs
+      - name: Prepare development artifact only
+        run: |
+          python3 tools/package_candidate.py --dll src/bin/Release/net10.0/WebKilder.dll --output candidate
+          (cd candidate && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WebKilder-recovered-084
+          path: recovery/084/candidate/
+          if-no-files-found: error
+  jellyfin-linux:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [install, playback, repository]
+    name: jellyfin-linux (${{ matrix.check }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: WebKilder-recovered-084
+          path: recovery/084/candidate
+      - name: Start isolated Jellyfin 12.4 Linux server
+        env:
+          CHECK: ${{ matrix.check }}
+        run: |
+          (cd candidate && sha256sum -c SHA256SUMS)
+          mkdir -p "$RUNNER_TEMP/wk-config/plugins" "$RUNNER_TEMP/wk-cache"
+          docker network create wk-ci
+          if [ "$CHECK" = repository ]; then
+            docker run -d --name wk-repo --network wk-ci -v "$PWD/candidate:/repo:ro" -w /repo python:3.12-alpine python -m http.server 8000
+          else
+            mkdir -p "$RUNNER_TEMP/wk-config/plugins/WebKilder_0.8.4.0"
+            cp candidate/WebKilder.dll "$RUNNER_TEMP/wk-config/plugins/WebKilder_0.8.4.0/"
+          fi
+          docker run -d --name wk-jellyfin-ci --network wk-ci --user "$(id -u):$(id -g)" \
+            -p 127.0.0.1:18096:8096 \
+            -v "$RUNNER_TEMP/wk-config:/config" -v "$RUNNER_TEMP/wk-cache:/cache" \
+            jellyfin/jellyfin:12.4.20261026-211555
+      - name: Install decoder for playback test
+        if: matrix.check == 'playback'
+        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - name: Check native plugin and optional live playback
+        env:
+          WEBKILDER_TRY_PLAYBACK: ${{ matrix.check == 'playback' && '1' || '0' }}
+          WEBKILDER_TRY_REPOSITORY: ${{ matrix.check == 'repository' && '1' || '0' }}
+        run: python3 tests/integration/jellyfin_smoke.py
+      - name: Server logs
+        if: always()
+        run: docker logs wk-jellyfin-ci 2>&1 || true
+      - name: Remove isolated container
+        if: always()
+        run: |
+          docker rm -f wk-jellyfin-ci wk-repo || true
+          docker network rm wk-ci || true

@@ -2,6 +2,7 @@ name: WebKilder source candidate
 on:
   push:
     branches: [dev/source-recovery]
+    paths-ignore: [recovery/084/**, .github/workflows/recovered-084.yml, .github/workflows/recover-084.yml]
   workflow_dispatch:
 permissions:
   contents: read

@@ -1,0 +1,97 @@
+<div id="wkPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button">
+<div data-role="content"><div class="content-primary" style="max-width:48rem;margin:auto;padding:2em">
+<h1>WebKilder · 0.8.4 kildegendannelse</h1>
+<p id="wkVersion" role="status">Kontrollerer version …</p>
+<section aria-label="Synkroniseringsoverblik" style="margin-bottom:2em">
+<h2>Dashboard</h2>
+<p><button is="emby-button" type="button" class="raised button-submit" id="wkStart">Indlæs</button><button is="emby-button" type="button" class="raised" id="wkStop">Stop</button></p><pre id="wkState" style="white-space:pre-wrap;overflow-wrap:anywhere" role="status"></pre>
+<div id="wkCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:.8em"></div>
+<p><progress id="wkProgress" max="100" value="0" style="width:100%"></progress></p>
+<p id="wkRunState" role="status"></p><button type="button" class="raised" id="wkIndexRefresh">Kontrollér indeks</button><p id="wkIndexState" role="status"></p><a id="wkTestLink" hidden>Åbn testfilm i Jellyfin</a>
+<p>Historiske afspilningstal. Primære STRM-stier uden testfilm; — = ukendt.</p><p id="wkPlaybackDetail" role="status"></p><button type="button" class="raised" id="wkPlaybackTest">Opret Jellyfin-testfilm</button><details><summary>Teknisk katalogstatus</summary><p id="wkCursor"></p><p id="wkPublication" role="status"></p><p id="wkMedia" role="status"></p><p id="wkWorkers"></p></details>
+<details><summary>Worker-køer pr. udbyder</summary><div id="wkLanes" role="status"></div><small>Aktuel importgruppe.</small></details><p>Live TV/EPG understøttes ikke.</p>
+<details><summary id="wkCatalogSummary">Alle katalogposter</summary>
+<label>Type <select id="wkCatalogFilter"><option value="">Alle</option><option>Film</option><option>Serie</option><option>Afsnit</option><option>Andet</option></select></label>
+<input id="wkCatalogQuery" placeholder="Søg titel eller kilde" aria-label="Søg i katalog">
+<button type="button" id="wkCatalogSearch">Søg</button>
+<div id="wkCatalog" style="max-height:24rem;overflow:auto"></div>
+<div style="display:flex;align-items:center;gap:1em"><button type="button" id="wkCatalogPrev">Forrige</button><span id="wkCatalogPage"></span><button type="button" id="wkCatalogNext">Næste</button></div>
+</details>
+<details><summary>Seneste synkroniseringer</summary><div id="wkHistory"></div></details>
+</section>
+<form id="wkForm">
+<h2>1. Katalogkilder</h2>
+<p><label><input type="checkbox" id="wkUseMultipleSources"> Brug flere selvstændige kataloger</label></p>
+<p>Tilladte HTTPS-kataloger: MP4/HLS på samme domæne, kompatibel HTML eller WebKilders JSON-items. Andre API’er kræver adapter.</p>
+<textarea id="wkCatalogSources" hidden aria-hidden="true"></textarea>
+<div id="wkSourceEditor" style="display:grid;gap:1em"></div>
+<button is="emby-button" type="button" class="raised" id="wkAddSource">+ Tilføj katalog</button>
+<div id="wkSources" role="status"></div>
+<h3>Tidligere enkeltkilde</h3>
+<input is="emby-input" type="url" id="wkSource" aria-label="Adresse" placeholder="https://daddylive.day/">
+<button is="emby-button" type="button" class="raised" id="wkProbe">Undersøg siden</button>
+<p id="wkInfo" style="white-space:pre-wrap" role="status"></p>
+<input is="emby-input" id="wkBackups" label="Alternative Flix-adresser, adskilt med komma" placeholder="Valgfrit">
+<h2>2. Hvad vil du se?</h2>
+<div style="display:flex;gap:1em;flex-wrap:wrap">
+<label><input type="checkbox" id="wkMovies"> Film</label>
+<label><input type="checkbox" id="wkShows"> Serier og afsnit</label>
+<label><input type="checkbox" id="wkOther"> Andet (direkte medier)</label></div>
+<p>Film uden danske tekster importeres også.</p>
+<fieldset style="margin:1em 0"><legend>Kategorier</legend>
+<label><input type="checkbox" id="wkAllCategories" checked> Importér alle kategorier</label>
+<p id="wkCategorySummary" role="status"></p><div id="wkCategories" style="display:grid;gap:.45em;max-height:22rem;overflow:auto"></div>
+<small>Seneste katalogtal. Fravalg sletter intet.</small></fieldset>
+<section><h3>Danske undertekster</h3><p id="wkSubtitleStatus" role="status"></p>
+<p>Vælg dansk og undertekstudbyder i Jellyfin. Opgaven søger manglende tekster.</p>
+<button is="emby-button" type="button" class="raised" id="wkSubtitleSearch">Søg efter manglende tekster</button>
+<p id="wkSubtitleTask" role="status"></p></section>
+<details><summary id="wkPendingSummary">Ikke publicerede katalogtitler</summary><div id="wkPending" style="max-height:24rem;overflow:auto"></div><div style="display:flex;align-items:center;gap:1em"><button type="button" id="wkPendingPrev">Forrige</button><span id="wkPendingPage"></span><button type="button" id="wkPendingNext">Næste</button></div></details>
+<details><summary id="wkMissingSummary">Danske sidecar-tekster ikke verificeret</summary><div id="wkMissing" style="max-height:24rem;overflow:auto"></div><div style="display:flex;align-items:center;gap:1em"><button type="button" id="wkMissingPrev">Forrige</button><span id="wkMissingPage"></span><button type="button" id="wkMissingNext">Næste</button></div></details>
+<details><summary id="wkRetrySummary">Fejlede importer</summary><div id="wkRetry" style="max-height:24rem;overflow:auto"></div><div style="display:flex;align-items:center;gap:1em"><button type="button" id="wkRetryPrev">Forrige</button><span id="wkRetryPage"></span><button type="button" id="wkRetryNext">Næste</button></div><button type="button" is="emby-button" class="raised" id="wkRetryFailed">Prøv fejlede titler igen</button></details>
+<h2>3. Organisering</h2>
+<label><input type="checkbox" id="wkWriteNfo"> Opret NFO med kendt titel og år for nye kataloger</label>
+<p><label><input type="checkbox" id="wkPublishDuringCatalog"> Skriv direkte STRM-filer under alle kataloggennemgange</label></p>
+<p>Direkte MP4/HLS publiceres; andre poster forbliver i kataloget. Slå fra for kun katalog. Aktivér scanning for løbende opdatering.</p>
+<p>Serverstier; tomme felter bruger standardmapper.</p>
+<div id="wkAudit" role="status"></div>
+<button type="button" class="raised" is="emby-button" id="wkLibraryAudit">Kontrollér mapper og skriverettigheder</button>
+<label for="wkMoviesPath">Film</label><input is="emby-input" id="wkMoviesPath" placeholder="Standard: Bibliotek/Film">
+<label for="wkShowsPath">Serier</label><input is="emby-input" id="wkShowsPath" placeholder="Standard: Bibliotek/Serier">
+<label for="wkOtherPath">Andet</label><input is="emby-input" id="wkOtherPath" placeholder="Standard: Bibliotek/Andet">
+<pre id="wkFolders" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+<p>Ved ny mappe: flyt gamle filer og ret biblioteksstier for at undgå dubletter.</p>
+<label><input type="checkbox" id="wkByGenre"> Opret undermapper efter kategori</label>
+<p>Separate film- og seriebiblioteker; afsnit i sæsonmapper.</p>
+<p><label><input type="checkbox" id="wkExternal"> Søg efter danske tekster via Stremio med IMDb-id</label></p>
+<p><label><input type="checkbox" id="wkScan"> Scan Jellyfin-biblioteker efter ændringer</label></p>
+<input is="emby-input" type="url" required id="wkLocalUrl" label="Jellyfins lokale HTTP-adresse inkl. eventuel basissti" placeholder="http://127.0.0.1:8096">
+<label><input type="checkbox" id="wkEnabled"> Aktivér automatisk import</label>
+<h3>Workers og kapacitet</h3>
+<label><input type="checkbox" id="wkAutoScaleWorkers"> Skalér automatisk efter antal udbydere</label>
+<p>Separate køer, fælles domæneloft. Overhold tilladt samtidighed. HTTP 429 pauser domænet.</p>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:.75em">
+<label>Filmworkers pr. udbyder <input type="number" id="wkFilmWorkersPerProvider" min="1" max="8"></label>
+<label>Serieworkers pr. udbyder <input type="number" id="wkSeriesWorkersPerProvider" min="1" max="8"></label>
+<label>Øvrige workers pr. udbyder <input type="number" id="wkOtherWorkersPerProvider" min="1" max="8"></label>
+<label>Samlet loft pr. domæne <input type="number" id="wkWorkersPerHost" min="1" max="4"></label>
+<label>Globalt workerloft <input type="number" id="wkGlobalWorkerCap" min="1" max="32"></label>
+<label>Titler pr. udbyder pr. import <input type="number" id="wkBatchPerProvider" min="10" max="250"></label>
+<label>Manuelt katalogloft <input type="number" id="wkCatalogWorkers" min="1" max="16"></label>
+<label>Manuelt importloft <input type="number" id="wkImportWorkers" min="1" max="16"></label>
+</div>
+<p>Manuelle lofter; ældre enkeltkilder sekventielle.</p>
+<p>Interval for WebKilders synkronisering</p>
+<select id="wkInterval"><option value="30">30 min.</option><option value="60">1 time</option><option value="180">3 timer</option><option value="360">6 timer</option><option value="720">12 timer</option><option value="1440">24 timer</option></select>
+<button is="emby-button" type="button" class="raised" id="wkApplyInterval">Anvend interval</button><p id="wkSchedule" role="status"></p>
+<p><button is="emby-button" class="raised button-submit" type="submit">Gem valg</button>
+</p><details><summary>Avancerede katalogværktøjer</summary><p><button is="emby-button" type="button" class="raised" id="wkFullCatalog">Fuld kataloggennemgang fra side 1</button>
+<button is="emby-button" type="button" class="raised" id="wkContinueCatalog">Fortsæt katalog</button>
+<button is="emby-button" type="button" class="raised" id="wkImportMissing">Importér manglende</button>
+<button is="emby-button" type="button" class="raised" id="wkPublishCatalog">Skriv eksisterende direkte katalogposter til bibliotek</button>
+<button is="emby-button" type="button" class="raised" id="wkSubtitleInventory">Opdatér undertekstoversigt</button>
+<button is="emby-button" type="button" class="raised" id="wkResetCatalog">Nulstil kun kataloget</button>
+<button is="emby-button" class="raised" id="wkRefresh" type="button">Opdatér status</button></p></details>
+
+</form></div></div>
+<script type="text/javascript" src="configurationpage?name=webkilder-084.js&amp;rev=recovered084"></script></div>
