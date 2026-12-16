@@ -13,13 +13,26 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - run: dotnet build recovery/084/src/WebKilder.csproj -c Release
-      - name: Test hybrid source when present
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Python tests
+        working-directory: hybrid
         run: |
-          if [ -f hybrid/worker.py ]; then
-            sudo apt-get update && sudo apt-get install -y ffmpeg
-            cd hybrid
-            python3 -m unittest discover -v
-          else
-            echo 'Hybrid source not yet imported; baseline build only'
-          fi
+          python -m compileall -q .
+          python -m unittest discover -v
+      - name: Compile hybrid plugin
+        run: dotnet build recovery/084/src/WebKilder.csproj -c Release -o build/plugin
+      - name: Assemble development artifact
+        run: |
+          mkdir -p staging/python
+          cp build/plugin/WebKilder.dll staging/
+          cp hybrid/*.py staging/python/
+          git rev-parse HEAD > staging/SOURCE-COMMIT.txt
+          git archive --format=zip --output=staging/source.zip HEAD
+          printf '%s\n' 'Development build only. Python runtime and Jellyfin playback not yet verified.' > staging/README.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WebKilder-hybrid-development
+          path: staging/
+          if-no-files-found: error
