@@ -7,6 +7,8 @@
 <div id="wkCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:.8em"></div>
 <p><progress id="wkProgress" max="100" value="0" style="width:100%"></progress></p>
 <p id="wkRunState" role="status"></p>
+<button type="button" class="raised" id="wkIndexRefresh">Kontrollér indeks</button><p id="wkIndexState" role="status"></p><a id="wkTestLink" hidden>Åbn testfilm i Jellyfin</a>
+<p>Indekseret = Jellyfin har fundet den primære STRM-sti. — betyder ukendt; testfilen tæller ikke med.</p>
 <p>Afspilningsbekræftet = Jellyfin har rapporteret fremdrift i en faktisk afspilningssession. Historisk bekræftelse er ikke garanti for aktuel tilgængelighed. Testfilen tæller ikke med.</p><p id="wkPlaybackDetail" role="status"></p><button type="button" class="raised" id="wkPlaybackTest">Opret Jellyfin-testfilm</button><details><summary>Teknisk katalogstatus</summary><p id="wkCursor"></p><p id="wkPublication" role="status"></p><p id="wkMedia" role="status"></p><p id="wkWorkers"></p></details>
 <details open><summary>Worker-køer pr. udbyder</summary><div id="wkLanes" role="status"></div><small>Ventende og aktive titler i den aktuelle importgruppe, ikke hele kataloget.</small></details><p>Live TV / EPG: ikke understøttet i denne version.</p>
 <details><summary id="wkCatalogSummary">Alle katalogposter</summary>
@@ -68,7 +70,7 @@
 <label><input type="checkbox" id="wkEnabled"> Aktivér automatisk import</label>
 <h3>Workers og kapacitet</h3>
 <label><input type="checkbox" id="wkAutoScaleWorkers"> Skalér automatisk efter antal udbydere</label>
-<p>Film og serier får separate køer. Direkte kataloger kan behandles parallelt, med fælles grænse for samme domæne. Brug kun den samtidighed, som din udbyder tillader. Ved HTTP 422/429 startes ingen nye jobs for det berørte domæne i pausen.</p>
+<p>Film og serier får separate køer. Direkte kataloger kan behandles parallelt, med fælles grænse for samme domæne. Brug kun den samtidighed, som din udbyder tillader. Ved HTTP 429 pauses nye direkte jobs for domænet; HTTP 422 registreres som den enkelte posts fejl.</p>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:.75em">
 <label>Filmworkers pr. udbyder <input type="number" id="wkFilmWorkersPerProvider" min="1" max="8"></label>
 <label>Serieworkers pr. udbyder <input type="number" id="wkSeriesWorkersPerProvider" min="1" max="8"></label>
