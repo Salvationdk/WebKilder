@@ -1,0 +1,13 @@
+name: Registry tests
+on:
+  push:
+    branches: [dev/086-diagnostics]
+jobs:
+  registry:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: dotnet run --project recovery/084/tests/registry/RegistryTests.csproj
