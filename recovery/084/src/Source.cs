@@ -83,7 +83,13 @@ internal static class Source
 		{
 			text = "forbindelsesfejl";
 		}
-		return "HTTP " + text;
+		return "HTTP " + text + (statusCode == HttpStatusCode.UnprocessableEntity
+            ? " · Serveren afviste forespørgslens indhold (422); årsag ikke verificeret."
+            : statusCode == HttpStatusCode.Forbidden
+            ? " · Adgang afvist."
+            : statusCode == HttpStatusCode.Unauthorized
+            ? " · Autorisation påkrævet."
+            : "");
 	}
 
 	public static bool Flix(Uri u)
