@@ -91,12 +91,18 @@ if os.environ.get("WEBKILDER_TRY_PLAYBACK")=="1":
     params=urllib.parse.urlencode({"name":"WK CI movies","collectionType":"movies","paths":film,"refreshLibrary":"true"})
     request("/Library/VirtualFolders?"+params,{"LibraryOptions":{"EnableRealtimeMonitor":False,"EnableInternetProviders":False,"MetadataDownloaders":{},"ImageFetchers":{}}},method="POST")
     # Register the film library first so the plugin's own scan is responsible for indexing.
+    subprocess.run(["curl","-sS","--max-time","25","--range","0-65535","-o","/dev/null",
+                    "-w","Blender origin: HTTP %{http_code}, %{content_type}, %{size_download} bytes\n",
+                    "https://download.blender.org/peach/bigbuckbunny_movies/BigBuckBunny_320x180.mp4"],timeout=30,check=False)
     request("/WebKilder/Run/PlaybackTest",{},method="POST")
     def test_published():
         d=lower(request("/WebKilder/Dashboard"))
         result=lower(d["playback"])
-        if not lower(d["snapshot"])["running"] and result.get("teststage",0)>=1:
+        snap=lower(d["snapshot"])
+        if not snap["running"] and result.get("teststage",0)>=1:
             return d
+        if not snap["running"] and snap.get("mode")=="Test Jellyfin-afspilningskæden" and snap.get("failed",0)>0:
+            raise AssertionError("Playback test failed: "+str(snap.get("message"))+"; "+str(result.get("testdetail")))
         return None
     d=wait(test_published,"plugin-created authorized test STRM",120)
     print("PASS: plugin publishes authorized test STRM",flush=True)
