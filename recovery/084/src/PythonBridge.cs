@@ -3,7 +3,11 @@ using System.Text.Json;
 namespace WebKilder;
 internal sealed class PythonBridge(string executable,string worker,string database,string hosts)
 {
-    internal async Task<JsonElement> ResolveAsync(string mediaId,CancellationToken cancellationToken)
+    internal Task<JsonElement> ResolveAsync(string mediaId,CancellationToken cancellationToken)
+        => SendAsync(new{op="resolve",media_id=mediaId},cancellationToken);
+    internal Task<JsonElement> RegisterAsync(string mediaId,string provider,string key,CancellationToken cancellationToken)
+        => SendAsync(new{op="register",media_id=mediaId,provider,key},cancellationToken);
+    private async Task<JsonElement> SendAsync(object request,CancellationToken cancellationToken)
     {
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
@@ -12,7 +16,7 @@ internal sealed class PythonBridge(string executable,string worker,string databa
         using var process=Process.Start(info) ?? throw new InvalidOperationException("Python start failed");
         var stderr=process.StandardError.ReadToEndAsync(timeout.Token);
         try {
-            await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new{op="resolve",media_id=mediaId}).AsMemory(),timeout.Token);
+            await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(request).AsMemory(),timeout.Token);
             process.StandardInput.Close();
             var output=await process.StandardOutput.ReadToEndAsync(timeout.Token);
             await process.WaitForExitAsync(timeout.Token);
