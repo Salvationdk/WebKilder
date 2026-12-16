@@ -1,10 +1,12 @@
 name: Hybrid development build
 on:
   push:
-    branches: [dev/python-hybrid]
+    branches: [test-0.8.6]
+    paths:
+      - '.github/workflows/python-hybrid-build.yml'
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -48,3 +50,18 @@ jobs:
           name: WebKilder-hybrid-development
           path: staging/
           if-no-files-found: error
+      - name: Publish approved test channel
+        run: |
+          cp candidate/WebKilder-0.8.6.0.zip .
+          python - <<'PY'
+          import json,hashlib,datetime
+          from pathlib import Path
+          p=Path('WebKilder-0.8.6.0.zip')
+          manifest=[dict(guid='833e68cc-c10b-402d-9506-e86a55d4db23',name='WebKilder',description='Hybrid test channel; playback not yet verified',overview='Development candidate',owner='Salvationdk',category='General',versions=[dict(version='0.8.6.0',targetAbi='12.4.0.0',sourceUrl='https://raw.githubusercontent.com/Salvationdk/WebKilder/test-0.8.6/'+p.name,checksum=hashlib.md5(p.read_bytes()).hexdigest(),timestamp=datetime.datetime.now(datetime.timezone.utc).isoformat(),changelog='Hybrid runtime candidate; disabled by default; import integration incomplete.')])]
+          Path('manifest.json').write_text(json.dumps(manifest,indent=2))
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f WebKilder-0.8.6.0.zip manifest.json
+          git commit -m 'Publish approved 0.8.6 test candidate'
+          git push origin HEAD:test-0.8.6
