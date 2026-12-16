@@ -43,8 +43,14 @@ request("/Startup/Complete",{},method="POST")
 login=wait(lambda: request("/Users/AuthenticateByName",{"Username":name,"Pw":password}),"local admin login",60)
 token=lower(login)["accesstoken"]
 assert token
-plugins=request("/Plugins")
-plugin=next(lower(p) for p in plugins if lower(p).get("id","").lower()==PLUGIN)
+def installed_plugin():
+    plugins=[lower(p) for p in request("/Plugins")]
+    expected=PLUGIN.replace("-","")
+    matched=next((p for p in plugins if str(p.get("id","")).replace("-","").lower()==expected),None)
+    if matched is None:
+        raise RuntimeError("Plugin not listed; installed names/ids: "+str([(p.get("name"),p.get("id")) for p in plugins]))
+    return matched
+plugin=wait(installed_plugin,"WebKilder in installed plugin list",45)
 assert plugin["name"]=="WebKilder",plugin
 assert str(plugin["version"])=="0.8.1.0",plugin
 assert plugin.get("status","").lower()=="active",plugin
