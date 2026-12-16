@@ -1,0 +1,25 @@
+name: Hybrid development build
+on:
+  push:
+    branches: [dev/python-hybrid]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build recovery/084/src/WebKilder.csproj -c Release
+      - name: Test hybrid source when present
+        run: |
+          if [ -f hybrid/worker.py ]; then
+            sudo apt-get update && sudo apt-get install -y ffmpeg
+            cd hybrid
+            python3 -m unittest discover -v
+          else
+            echo 'Hybrid source not yet imported; baseline build only'
+          fi
