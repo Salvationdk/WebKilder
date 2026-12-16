@@ -1,0 +1,49 @@
+name: WebKilder 0.8.4 source recovery
+on:
+  push:
+    branches: [dev/source-recovery]
+    paths: [.github/workflows/recover-084.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a137a6631c53dcaa8959cc9a1e5185c24a7be558
+          path: release-reference
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Verify original binary and reconstruct source
+        run: |
+          mkdir -p reference recovered
+          unzip -p release-reference/WebKilder-0.8.4.0.zip WebKilder.dll > reference/WebKilder.dll
+          echo '866eaf7bdb648795f5c8ff389c2968b93fcadfb4c973d11c180dd03520c1ca51  reference/WebKilder.dll' | sha256sum -c -
+          dotnet tool install --tool-path "$RUNNER_TEMP/ilspy" ilspycmd --version 11.1.0.9782
+          "$RUNNER_TEMP/ilspy/ilspycmd" -p -o recovered reference/WebKilder.dll
+          find recovered -type f | sort
+          test -n "$(find recovered -name '*.cs' -print -quit)"
+          python3 -m zipfile -c recovered-084.zip recovered
+          sha256sum recovered-084.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WebKilder-084-decompiled-source-reference
+          path: recovered-084.zip
+          if-no-files-found: error
+      # Retrieve the compact, hash-checked reference using the GitHub logs API.
+      # This is the user's own already-published DLL; never include configuration or secrets.
+      - name: Export reconstruction transfer records
+        run: |
+          python3 - <<'PYCODE'
+          import base64, hashlib
+          from pathlib import Path
+          blob=Path("recovered-084.zip").read_bytes()
+          print("WK_RECON_SHA256 "+hashlib.sha256(blob).hexdigest())
+          s=base64.b64encode(blob).decode()
+          for n in range(0,len(s),4096):
+              print(f"WK_RECON_CHUNK {n//4096:05d} {s[n:n+4096]}")
+          PYCODE
