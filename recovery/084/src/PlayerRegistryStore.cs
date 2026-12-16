@@ -26,6 +26,11 @@ internal sealed class PlayerRegistryStore
         lock (gate) return PlayerRegistry.Eligible(entries, mediaId, now);
     }
 
+    internal PlayerCandidate[] AllFor(string key)
+    {
+        lock (gate) return entries.Where(c => c.MediaId == key).ToArray();
+    }
+
     internal void Upsert(PlayerCandidate candidate)
     {
         lock (gate)

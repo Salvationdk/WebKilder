@@ -2,6 +2,8 @@ name: Registry tests
 on:
   push:
     branches: [dev/086-diagnostics]
+permissions:
+  contents: read
 jobs:
   registry:
     runs-on: ubuntu-latest
@@ -9,5 +11,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: |
+            8.0.x
+            10.0.x
       - run: dotnet run --project recovery/084/tests/registry/RegistryTests.csproj
+      - run: dotnet build recovery/084/src/WebKilder.csproj -c Release

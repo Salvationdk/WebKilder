@@ -32,6 +32,7 @@ internal class Engine
 	private readonly string db;
 
 	private readonly State state;
+	private readonly HlsSelection selection;
 
 	private readonly object gate = new object();
 
@@ -414,6 +415,7 @@ internal class Engine
 
 	public Engine(string data)
 	{
+		selection = new HlsSelection(Path.Combine(data, "players.json"));
 		root = Path.Combine(data, "Bibliotek");
 		db = Path.Combine(data, "webkilder-v2.json");
 		state = (File.Exists(db) ? (JsonSerializer.Deserialize<State>(File.ReadAllText(db)) ?? new State()) : new State());
@@ -781,13 +783,11 @@ internal class Engine
 				e.Checked = Now - 604000;
 				break;
 			}
-			string cause = "Ingen brugbare alternativer";
-			bool ok = false;
-			foreach (Track t in item2)
+			try
 			{
-				try
-				{
-					string s = await Verify(t, ct);
+					var chosen = await selection.SelectAsync(Source.Hash(id) + ".m3u8", item2, Verify, ct);
+					Track t = chosen.Track;
+					string s = chosen.Playlist;
 					string sub = "";
 					bool embedded = Lines(s).Any(DanishLine);
 					if (!embedded)
@@ -808,18 +808,10 @@ internal class Engine
 					state.Play[text] = new Playback(e.Imdb, t.Season, t.Ep, prefix);
 					Publish(cfg, e, group, t.Season, t.Ep, prefix + text, sub);
 					state.Checks[id] = Now + 604800;
-					ok = true;
-				}
-				catch (Exception e2) when (!ct.IsCancellationRequested)
-				{
-					cause = Source.Error(e2);
-					continue;
-				}
-				break;
 			}
-			if (!ok)
+			catch (Exception e2) when (!ct.IsCancellationRequested)
 			{
-				last = cause;
+				last = Source.Error(e2);
 				failed++;
 				state.Checks[id] = Now + 3600;
 				e.Checked = Now - 601200;
@@ -1922,18 +1914,9 @@ internal class Engine
 		{
 			throw new InvalidDataException();
 		}
-		foreach (Track t in (await Player(p.Imdb, p.Season >= 0, ct)).Where((Track x) => x.Season == p.Season && x.Ep == p.Ep))
-		{
-			try
-			{
-				Encoding uTF = Encoding.UTF8;
-				return (uTF.GetBytes(Rewrite(await Verify(t, ct), t.Url, p.Prefix, t.Original)), "application/vnd.apple.mpegurl");
-			}
-			catch when (!ct.IsCancellationRequested)
-			{
-			}
-		}
-		throw new InvalidDataException("Ingen aktiv video.");
+		var fresh = await Player(p.Imdb, p.Season >= 0, ct);
+		var chosen = await selection.SelectAsync(key, fresh.Where(x => x.Season == p.Season && x.Ep == p.Ep), Verify, ct);
+		return (Encoding.UTF8.GetBytes(Rewrite(chosen.Playlist, chosen.Track.Url, p.Prefix, chosen.Track.Original)), "application/vnd.apple.mpegurl");
 	}
 
 	internal static int WorkerLimit(int requested)
