@@ -15,6 +15,9 @@ using System.Text.Json;
 
 namespace WebKilder;
 public class Settings : BasePluginConfiguration {
+    public bool PythonEnabled {get;set;}
+    public string PythonExecutable {get;set;}="python3";
+    public string PythonHosts {get;set;}="";
     public string Source {get;set;}="https://daddylive.day/";
     public string LocalUrl {get;set;}="http://127.0.0.1:8096";
     public bool Scan {get;set;}=true;

@@ -10,11 +10,15 @@ public sealed class PlaybackController:ControllerBase
     public async Task<IActionResult> Play(string mediaId,CancellationToken ct)
     {
         if(!Guid.TryParseExact(mediaId,"N",out _)) return BadRequest();
-        var executable=Environment.GetEnvironmentVariable("WEBKILDER_PYTHON");
-        var worker=Environment.GetEnvironmentVariable("WEBKILDER_WORKER");
-        var database=Environment.GetEnvironmentVariable("WEBKILDER_DATABASE");
-        var hosts=Environment.GetEnvironmentVariable("WEBKILDER_HOSTS");
-        if(string.IsNullOrWhiteSpace(executable)||string.IsNullOrWhiteSpace(worker)||string.IsNullOrWhiteSpace(database)||string.IsNullOrWhiteSpace(hosts)) return StatusCode(503);
+        var plugin=Plugin.Current;
+        var settings=plugin.Configuration;
+        if(!settings.PythonEnabled) return StatusCode(503);
+        var executable=settings.PythonExecutable;
+        var worker=Path.Combine(Path.GetDirectoryName(typeof(Plugin).Assembly.Location)!, "python", "worker.py");
+        var database=Path.Combine(plugin.Root,"python-registry.db");
+        var hosts=settings.PythonHosts;
+        if(string.IsNullOrWhiteSpace(executable)||!System.IO.File.Exists(worker)||string.IsNullOrWhiteSpace(hosts)) return StatusCode(503);
+        Directory.CreateDirectory(plugin.Root);
         try {
             var result=await new PythonBridge(executable,worker,database,hosts).ResolveAsync(mediaId,ct);
             if(!result.GetProperty("ok").GetBoolean()) return StatusCode(503);

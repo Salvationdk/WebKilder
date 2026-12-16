@@ -1,0 +1,2 @@
+# Runtime configuration
+Python integration is disabled by default. Configure PythonEnabled, PythonExecutable and PythonHosts through the existing plugin configuration API. The worker is located in python/ beside the DLL; the registry is stored under WebKilderData. Python 3.10+ must be available to the Jellyfin service account. No external service is required. This is not a production installation guide: registration/import and authenticated playback still require integration tests.
