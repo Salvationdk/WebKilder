@@ -43,6 +43,20 @@ request("/Startup/Complete",{},method="POST")
 login=wait(lambda: request("/Users/AuthenticateByName",{"Username":name,"Pw":password}),"local admin login",60)
 token=lower(login)["accesstoken"]
 assert token
+if os.environ.get("WEBKILDER_TRY_REPOSITORY")=="1":
+    manifest="http://wk-repo:8000/manifest.json"
+    assert not any(str(lower(x).get("id","")).replace("-","")==PLUGIN.replace("-","") for x in request("/Plugins"))
+    request("/Repositories",[{"Name":"WebKilder CI only","Url":manifest,"Enabled":True}])
+    package=lower(request("/Packages/WebKilder?assemblyGuid="+PLUGIN))
+    assert package["name"]=="WebKilder",package
+    assert any(lower(v)["version"]=="0.8.1.0" for v in package["versions"]),package
+    print("PASS: Jellyfin discovers WebKilder in native plugin repository",flush=True)
+    q=urllib.parse.urlencode({"assemblyGuid":PLUGIN,"version":"0.8.1.0","repositoryUrl":manifest})
+    request("/Packages/Installed/WebKilder?"+q,method="POST")
+    print("PASS: Jellyfin native package installer accepts WebKilder archive",flush=True)
+    subprocess.run(["docker","restart","wk-jellyfin-ci"],check=True,timeout=60)
+    wait(lambda: request("/System/Info/Public"),"Jellyfin restart",120)
+    wait(lambda: request("/Plugins"),"authenticated API after restart",120)
 def installed_plugin():
     plugins=[lower(p) for p in request("/Plugins")]
     expected=PLUGIN.replace("-","")
