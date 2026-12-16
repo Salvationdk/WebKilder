@@ -26,7 +26,7 @@ internal record PlaybackOverview(int Films,int Series,int Episodes,int ImportedF
 internal partial class Engine{
     const string TestId="mp-webkilder-playback-test";
     const string TestTitle="WebKilder test - Big Buck Bunny";
-    const string TestUrl="https://storage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4";
+    const string TestUrl="https://media.w3.org/2010/05/bunny/trailer.mp4";
     readonly object evidenceGate=new();
     readonly ConcurrentDictionary<string,PlaybackStartMark> starts=new();
     Dictionary<string,PlaybackEvidence> evidence=new(StringComparer.Ordinal);
