@@ -90,8 +90,26 @@ public class ImportTask(ILibraryManager library):IScheduledTask {
 [ApiController,Route("WebKilder"),Authorize(Policy="RequiresElevation")]
 public class WebController(ILibraryManager library):ControllerBase {
     static Plugin P=>Plugin.Current;
+    [HttpGet("PythonStatus")]
+    public async Task<IActionResult> PythonStatus(CancellationToken ct){
+        var settings=P.Configuration;
+        var worker=Path.Combine(Path.GetDirectoryName(typeof(Plugin).Assembly.Location)!,"python","worker.py");
+        try {
+            using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            var info=new ProcessStartInfo(settings.PythonExecutable){UseShellExecute=false,RedirectStandardOutput=true,RedirectStandardError=true};
+            info.ArgumentList.Add("--version");
+            using var process=Process.Start(info)!;
+            try {
+                var output=await process.StandardOutput.ReadToEndAsync(timeout.Token);
+                var error=await process.StandardError.ReadToEndAsync(timeout.Token);
+                await process.WaitForExitAsync(timeout.Token);
+                return Ok(new {enabled=settings.PythonEnabled,workerPresent=System.IO.File.Exists(worker),runtimeAvailable=process.ExitCode==0,version=(output+error).Trim()});
+            } finally {if(!process.HasExited)process.Kill(true);}
+        } catch {return Ok(new {enabled=settings.PythonEnabled,workerPresent=System.IO.File.Exists(worker),runtimeAvailable=false});}
+    }
     [HttpGet("Version")]
-    public IActionResult VersionInfo()=>Ok(new {version=typeof(Plugin).Assembly.GetName().Version?.ToString(),ui="0.8.5",dataRoot=P.Root});
+    public IActionResult VersionInfo()=>Ok(new {version=typeof(Plugin).Assembly.GetName().Version?.ToString(),ui="0.8.6",dataRoot=P.Root});
     [HttpPost("Run/{mode}")]
     public IActionResult RunOperation(string mode){
         if(!Enum.TryParse<RunMode>(mode,true,out var operation)||!Enum.IsDefined(operation)||int.TryParse(mode,out _))return BadRequest("Ukendt handling.");

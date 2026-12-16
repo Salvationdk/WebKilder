@@ -1,6 +1,6 @@
 <div id="wkPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button">
 <div data-role="content"><div class="content-primary" style="max-width:48rem;margin:auto;padding:2em">
-<h1>WebKilder · 0.8.5 testkandidat</h1>
+<h1>WebKilder · 0.8.6 hybrid testkandidat</h1>
 <p id="wkVersion" role="status">Kontrollerer version …</p>
 <section aria-label="Synkroniseringsoverblik" style="margin-bottom:2em">
 <h2>Dashboard</h2>
@@ -93,5 +93,5 @@
 <button is="emby-button" type="button" class="raised" id="wkResetCatalog">Nulstil kun kataloget</button>
 <button is="emby-button" class="raised" id="wkRefresh" type="button">Opdatér status</button></p></details>
 
-</form></div></div>
-<script type="text/javascript" src="configurationpage?name=webkilder-085.js&amp;rev=dev085"></script></div>
+<fieldset><legend>Python hybridmotor</legend><label><input type="checkbox" id="wkPythonEnabled"> Aktivér hybridmotor</label><label>Python-program <input id="wkPythonExecutable" type="text"></label><label>Tilladte medieværter (kommasepareret) <input id="wkPythonHosts" type="text"></label><p>Runtime-status: <a href="/WebKilder/PythonStatus">PythonStatus (administrator)</a>. Automatisk import er endnu ikke tilsluttet.</p></fieldset></form></div></div>
+<script type="text/javascript" src="configurationpage?name=webkilder-085.js&amp;rev=dev086"></script></div>

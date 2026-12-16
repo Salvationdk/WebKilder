@@ -3,7 +3,7 @@ const p=document.querySelector('#wkPage');
 if(!p||p.dataset.bound)return;
 p.dataset.bound='yes';
 const el=k=>p.querySelector('#wk'+k),id='833e68cc-c10b-402d-9506-e86a55d4db23';
-const fields=['Source','Backups','Scan','External','LocalUrl','Movies','Shows','Other','ByGenre','Enabled','MoviesPath','ShowsPath','OtherPath','UseMultipleSources','CatalogSources','WriteNfo','CatalogWorkers','ImportWorkers','PublishDuringCatalog','AutoScaleWorkers','FilmWorkersPerProvider','SeriesWorkersPerProvider','OtherWorkersPerProvider','WorkersPerHost','GlobalWorkerCap','BatchPerProvider'];
+const fields=['PythonEnabled','PythonExecutable','PythonHosts','Source','Backups','Scan','External','LocalUrl','Movies','Shows','Other','ByGenre','Enabled','MoviesPath','ShowsPath','OtherPath','UseMultipleSources','CatalogSources','WriteNfo','CatalogWorkers','ImportWorkers','PublishDuringCatalog','AutoScaleWorkers','FilmWorkersPerProvider','SeriesWorkersPerProvider','OtherWorkersPerProvider','WorkersPerHost','GlobalWorkerCap','BatchPerProvider'];
 let config, selected=new Set(), categoryCounts=[], categoryMode='All', sourceRows=[];
 function readSourceRows(){
 sourceRows=el('CatalogSources').value.split(/\r?\n/).filter(Boolean).map(line=>{const [name,format,...rest]=line.split('|');return {name:(name||'').trim(),format:(format||'html').trim(),url:rest.join('|').trim()};});
@@ -148,7 +148,7 @@ if(sb)return;sb=true;try{
 const raw=await request('Dashboard'), d=JSON.parse(raw);
 const data=normalize(d), s=normalize(data.snapshot), types=normalize(s.types), workers=normalize(data.workers);
 renderRows('Audit',data.audit,x=>x.kind+' · '+x.path+' · '+(x.strmFiles??'?')+' STRM-filer · '+(x.writable===true?'Skrivbar':x.writable===false?'Ikke skrivbar':'Skriverettigheder ikke testet')+(x.error?' · '+x.error:''));
-el('Version').textContent='Testkandidat · 0.8.5 · indlæst DLL '+(data.version||'ukendt');
+el('Version').textContent='Hybrid testkandidat · 0.8.6 · indlæst DLL '+(data.version||'ukendt');
 const media=normalize(s.media);el('Media').textContent=(media.mp4Titles??0)+' MP4-titler · '+(media.hlsTitles??0)+' HLS-titler · '+(media.addresses??0)+' direkte adresser · '+(media.formatChecked??0)+' formatkontrolleret · '+(media.failedChecks??0)+' afviste/fejlede kontroller';
 el('Publication').textContent=(s.directCatalogCount??0)+' katalogposter med direkte medieadresse · '+(s.awaitingAddressCount??0)+' afventer direkte medieadresse · '+(s.created??0)+' nye STRM-filer i denne kørsel';
 el('Cursor').textContent='Næste katalogside: '+s.section+' / '+s.nextPage+' · '+s.pagesInPass+' sider hentet i gennemgangen'+(s.catalogComplete?' · gennemgang afsluttet':'');
