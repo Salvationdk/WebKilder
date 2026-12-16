@@ -99,3 +99,14 @@ try{
 
 Check(!Engine.EnoughProgress(0,TimeSpan.FromSeconds(20).Ticks,1),"Seek alone does not confirm playback");
 Check(Engine.EnoughProgress(0,TimeSpan.FromSeconds(12).Ticks,12),"Playback progress threshold");
+
+// Duplicate catalog IDs must not inflate counts for one physical STRM.
+var aliasGroups=Engine.GroupPublishedByPath(new[]{
+    new PublishedMedia("mp2","Film/example.strm","Film","Example"),
+    new PublishedMedia("mp1","Film/example.strm","Film","Example"),
+    new PublishedMedia("mp3","Serier/example.strm","Afsnit","Example"),
+    new PublishedMedia("mp4","bad","Film","Bad")
+},r=>r=="bad"?throw new InvalidDataException():Path.GetFullPath(r)).ToArray();
+Check(aliasGroups.Length==3&&aliasGroups.Single(g=>g.Length==2)[0].Id=="mp1","Physical paths deduplicated; invalid path kept for missing count");
+
+Check(Engine.IsRateLimit("HTTP 429")&&!Engine.IsRateLimit("HTTP 422")&&!Engine.IsRateLimit("HTTP 403"),"Direct worker host rate limit classification");
