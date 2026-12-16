@@ -100,12 +100,55 @@ for(const key of Object.keys(issues)){
 el('CatalogSearch').onclick=()=>loadIssue('Catalog',1);
 el('CatalogFilter').onchange=()=>loadIssue('Catalog',1);
 el('CatalogQuery').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();loadIssue('Catalog',1);}};
+let ik='',it=0,ib=false,ix=[null,null,null],sb=false,pb={},rs={};
+async function indexRead(d){
+const f=normalize(d.folders),k=JSON.stringify([f.film,f.serier]),status=el('IndexState'),link=el('TestLink');
+if(k!==ik){ik=k;it=0;ix=[null,null,null];link.hidden=true;}
+if(!f.film||!f.serier){status.textContent='Indeks: mapper mangler';return;}
+if(ib||Date.now()-it<300000)return;
+ib=true;it=Date.now();ix=[null,null,null];cards();link.hidden=true;el('IndexRefresh').disabled=true;
+status.textContent='Indeks: henter…';
+const norm=x=>/^[A-Za-z]:|^\\\\/.test(x)?x.replace(/\\/g,'/').toLowerCase():x;
+const roots=[f.film,f.serier].map(x=>norm(x).replace(/\/+$/,'')+'/');
+try{
+let start=0,total=null,unknown=false,test='',bad=[false,false];
+const seen=new Set(),m=new Set(),e=new Set(),s=new Set();
+for(let i=0;i<400;i++){
+if(!p.isConnected)throw Error();
+const u=new URLSearchParams({Recursive:'true',IncludeItemTypes:'Movie,Episode',Fields:'Path',StartIndex:start,Limit:250,SortBy:'SortName',EnableTotalRecordCount:'true',CollapseBoxSetItems:'false',EnableImages:'false'});
+const uid=ApiClient.getCurrentUserId?.();if(uid)u.set('UserId',uid);
+const r=normalize(await jellyfinTask('GET','Items?'+u));
+if(!Array.isArray(r.items)||!Number.isInteger(r.totalRecordCount)||r.totalRecordCount<0||total!==null&&total!==r.totalRecordCount)throw Error();
+total=r.totalRecordCount;
+for(const item of r.items){
+const x=normalize(item);if(!x.id||seen.has(x.id))throw Error();seen.add(x.id);if(!x.path){if(x.type==='Movie')bad[0]=true;else bad[1]=true;continue;}
+const y=norm(x.path);if(!y.toLowerCase().endsWith('.strm'))continue;
+if(x.type==='Movie'&&y.startsWith(roots[0])){if(/\/webkilder test - big buck bunny(?: \(2008\))?\.strm$/i.test(y))test=x.id;else m.add(y);}
+if(x.type==='Episode'&&y.startsWith(roots[1])){e.add(y);if(x.seriesId)s.add(x.seriesId);else unknown=true;}
+}
+start+=r.items.length;
+if(k===ik)status.textContent='Indeks: '+start+'/'+total;
+if(start===total){
+if(k===ik){ix=[bad[0]?null:m.size,bad[1]||unknown?null:s.size,bad[1]?null:e.size];if(test){link.href='#/details?id='+encodeURIComponent(test);link.hidden=false;}status.textContent='Indeks: '+new Date().toLocaleTimeString('da-DK')+(test?' · testfilm fundet':' · ingen testfilm fundet')+(bad.some(Boolean)?' · stier mangler':'');}return;
+}
+if(!r.items.length||start>total)throw Error();
+}
+throw Error();
+}catch(err){if(k===ik){ix=[null,null,null];status.textContent='Indeks ukendt'+(/^\d{3}$/.test(err.message)?' · HTTP '+err.message:' · ufuldstændigt svar');}}finally{ib=false;el('IndexRefresh').disabled=false;cards();}
+}
+function cards(){const cards=el('Cards'),playback=pb,s=rs;cards.replaceChildren();
+for(const [name,n] of [['Afspilningsbekræftede film',playback.films],['Afspilningsbekræftede serier',playback.series],['Afspilningsbekræftede afsnit',playback.episodes],['Eksporterede film',playback.importedFilms],['Eksporterede serier',playback.importedSeries],['Eksporterede afsnit',playback.importedEpisodes],['Indekserede film',ix[0]],['Indekserede serier',ix[1]],['Indekserede afsnit',ix[2]],['Ikke afspilningsbekræftet',playback.unconfirmed],['Manglende STRM-filer',playback.missing],['Importfejl',s.retryCount]]){
+const card=document.createElement('div');card.style.cssText='padding:1em;border:1px solid currentColor;border-radius:.5em';
+const count=document.createElement('strong');count.style.fontSize='1.8em';count.textContent=Number.isInteger(n)&&n>=0?n:'—';
+const label=document.createElement('div');label.textContent=name;card.append(count,label);cards.append(card);
+}
+}
 async function status(){
- try{
+ if(sb)return;sb=true;try{
  const raw=await request('Dashboard'), d=JSON.parse(raw);
  const data=normalize(d), s=normalize(data.snapshot), types=normalize(s.types), workers=normalize(data.workers);
  renderRows('Audit',data.audit,x=>x.kind+' · '+x.path+' · '+(x.strmFiles??'?')+' STRM-filer · '+(x.writable===true?'Skrivbar':x.writable===false?'Ikke skrivbar':'Skriverettigheder ikke testet')+(x.error?' · '+x.error:''));
- el('Version').textContent='Brugerflade 0.8.1 · indlæst DLL '+(data.version||'ukendt');
+ el('Version').textContent='0.8.1 kildekandidat · indlæst DLL '+(data.version||'ukendt');
  const media=normalize(s.media);el('Media').textContent=(media.mp4Titles??0)+' MP4-titler · '+(media.hlsTitles??0)+' HLS-titler · '+(media.addresses??0)+' direkte adresser · '+(media.formatChecked??0)+' formatkontrolleret · '+(media.failedChecks??0)+' afviste/fejlede kontroller';
  el('Publication').textContent=(s.directCatalogCount??0)+' katalogposter med direkte medieadresse · '+(s.awaitingAddressCount??0)+' afventer direkte medieadresse · '+(s.created??0)+' nye STRM-filer i denne kørsel';
  el('Cursor').textContent='Næste katalogside: '+s.section+' / '+s.nextPage+' · '+s.pagesInPass+' sider hentet i gennemgangen'+(s.catalogComplete?' · gennemgang afsluttet':'');
@@ -127,13 +170,7 @@ async function status(){
  el('MissingSummary').textContent='Dansk sidecar ikke verificeret: '+(s.pendingSubtitleCount??0);
  el('RetrySummary').textContent='Fejlede importer: '+(s.retryCount??0);
  el('RetryFailed').disabled=s.running||!s.retryCount;
- const cards=el('Cards');cards.replaceChildren();
- const playback=normalize(data.playback);el('PlaybackDetail').textContent=playback.testDetail||'';
- for(const [name,n] of [['Afspilningsbekræftede film',playback.films],['Afspilningsbekræftede serier',playback.series],['Afspilningsbekræftede afsnit',playback.episodes],['Importerede film',playback.importedFilms],['Importerede serier',playback.importedSeries],['Importerede afsnit',playback.importedEpisodes],['Ikke afspilningsbekræftet',playback.unconfirmed],['Manglende STRM-filer',playback.missing],['Importfejl',s.retryCount]]){
- const card=document.createElement('div');card.style.cssText='padding:1em;border:1px solid currentColor;border-radius:.5em';
- const count=document.createElement('strong');count.style.fontSize='1.8em';count.textContent=n;
- const label=document.createElement('div');label.textContent=name;card.append(count,label);cards.append(card);
- }
+ pb=normalize(data.playback);rs=s;el('PlaybackDetail').textContent=(['Test ikke oprettet','STRM oprettet','Afspilning bekræftet'][pb.testStage]||'Teststatus ukendt')+' · '+(pb.testDetail||'');void indexRead(data);cards();
  el('Progress').value=s.progress;el('RunState').textContent=s.running?s.mode+' …':'Ikke aktiv · seneste: '+s.mode;
  for(const action of ['Start','FullCatalog','ContinueCatalog','ImportMissing','SubtitleInventory','ResetCatalog','PublishCatalog','LibraryAudit','PlaybackTest'])el(action).disabled=s.running;
  el('Stop').disabled=!s.running;
@@ -142,7 +179,7 @@ async function status(){
  const history=el('History');history.replaceChildren();
  for(const entry of s.history){const h=normalize(entry);const row=document.createElement('p');row.textContent=new Date(h.finished).toLocaleString('da-DK')+' · '+(h.cancelled?'Stoppet':'Afsluttet')+' · '+h.created+' nye · '+h.changed+' ændret · '+h.failed+' fejl';history.append(row);}
  }
- catch{el('State').textContent='Kunne ikke hente status.';}
+ catch{el('State').textContent='Kunne ikke hente status.';}finally{sb=false;}
 }
 async function load(){
  try{config=await ApiClient.getPluginConfiguration(id);
@@ -159,6 +196,7 @@ el('Probe').onclick=async()=>{
  catch{el('Info').textContent='Prøven mislykkedes.';}
 };
 el('Refresh').onclick=status;
+el('IndexRefresh').onclick=()=>{if(!ib){it=0;void status();}};
 for(const action of ['Start','Stop'])el(action).onclick=async()=>{
  try{el('State').textContent=await request(action,{});await status();}catch{el('State').textContent='Kunne ikke udføre handlingen.';}
 };
