@@ -1,5 +1,5 @@
 """Install smoke test against an isolated Jellyfin 12.4 instance. No NAS access."""
-import json, os, secrets, time, urllib.request, urllib.error, urllib.parse
+import http.client, json, os, secrets, time, urllib.request, urllib.error, urllib.parse
 BASE = os.environ.get("JELLYFIN_TEST_URL", "http://127.0.0.1:18096")
 PLUGIN = "833e68cc-c10b-402d-9506-e86a55d4db23"
 AUTH = 'MediaBrowser Client="WebKilder CI", Device="Linux runner", DeviceId="wk-ci", Version="1.0"'
@@ -25,7 +25,7 @@ def wait(fn, label, timeout=180):
         try:
             result=fn()
             if result: return result
-        except (RuntimeError, urllib.error.URLError, TimeoutError, ValueError) as ex: last=ex
+        except (RuntimeError, OSError, http.client.HTTPException, ValueError) as ex: last=ex
         time.sleep(2)
     raise RuntimeError(f"Timeout: {label}; last={last}")
 
