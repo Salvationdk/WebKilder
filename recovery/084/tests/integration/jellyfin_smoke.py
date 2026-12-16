@@ -44,45 +44,60 @@ request("/Startup/Complete",{},method="POST")
 login=wait(lambda: request("/Users/AuthenticateByName",{"Username":name,"Pw":password}),"local admin login",60)
 token=lower(login)["accesstoken"]
 assert token
-if os.environ.get("WEBKILDER_TRY_REPOSITORY")=="1":
+def installed_plugin():
+    plugins=[lower(p) for p in request("/Plugins")]
+    expected=PLUGIN.replace("-","")
+    matches=[p for p in plugins if str(p.get("id","")).replace("-","").lower()==expected]
+    matched=next((p for p in matches if p.get("status","").lower()=="active"),None)
+    if matched is None:
+        raise RuntimeError("Plugin not listed; installed names/ids: "+str([(p.get("name"),p.get("id")) for p in plugins]))
+    return matched
+upgrade=os.environ.get("WEBKILDER_TRY_UPGRADE")=="1"
+if upgrade or os.environ.get("WEBKILDER_TRY_REPOSITORY")=="1":
     manifest="http://wk-repo:8000/manifest.json"
-    assert not any(str(lower(x).get("id","")).replace("-","")==PLUGIN.replace("-","") for x in request("/Plugins"))
+    if upgrade:
+        old=wait(installed_plugin,"original WebKilder 0.8.4",60)
+        assert old["version"]=="0.8.4.0",old
+        prior=request("/Plugins/"+PLUGIN+"/Configuration")
+        worker_key=next(k for k in prior if k.lower()=="filmworkersperprovider")
+        prior[worker_key]=3
+        request("/Plugins/"+PLUGIN+"/Configuration",prior,method="POST")
+        assert lower(request("/Plugins/"+PLUGIN+"/Configuration"))["filmworkersperprovider"]==3
+        print("PASS: verified original 0.8.4 active and saved custom worker configuration",flush=True)
+    else:
+        assert not any(str(lower(x).get("id","")).replace("-","")==PLUGIN.replace("-","") for x in request("/Plugins"))
     request("/Repositories",[{"Name":"WebKilder CI only","Url":manifest,"Enabled":True}])
     package=lower(request("/Packages/WebKilder?assemblyGuid="+PLUGIN))
     assert package["name"]=="WebKilder",package
-    assert any(lower(v)["version"]=="0.8.4.0" for v in package["versions"]),package
+    assert any(lower(v)["version"]=="0.8.5.0" for v in package["versions"]),package
     print("PASS: Jellyfin discovers WebKilder in native plugin repository",flush=True)
-    q=urllib.parse.urlencode({"assemblyGuid":PLUGIN,"version":"0.8.4.0","repositoryUrl":manifest})
+    q=urllib.parse.urlencode({"assemblyGuid":PLUGIN,"version":"0.8.5.0","repositoryUrl":manifest})
     request("/Packages/Installed/WebKilder?"+q,method="POST")
     print("PASS: Jellyfin native package installer accepts WebKilder archive",flush=True)
     subprocess.run(["docker","restart","wk-jellyfin-ci"],check=True,timeout=60)
     wait(lambda: request("/System/Info/Public"),"Jellyfin restart",120)
     wait(lambda: request("/Plugins"),"authenticated API after restart",120)
-def installed_plugin():
-    plugins=[lower(p) for p in request("/Plugins")]
-    expected=PLUGIN.replace("-","")
-    matched=next((p for p in plugins if str(p.get("id","")).replace("-","").lower()==expected),None)
-    if matched is None:
-        raise RuntimeError("Plugin not listed; installed names/ids: "+str([(p.get("name"),p.get("id")) for p in plugins]))
-    return matched
 plugin=wait(installed_plugin,"WebKilder in installed plugin list",45)
 assert plugin["name"]=="WebKilder",plugin
-assert str(plugin["version"])=="0.8.4.0",plugin
+assert str(plugin["version"])=="0.8.5.0",plugin
 assert plugin.get("status","").lower()=="active",plugin
 print("PASS: WebKilder plugin active in Jellyfin",flush=True)
 version=lower(request("/WebKilder/Version"))
-assert version["version"]=="0.8.4.0"
+assert version["version"]=="0.8.5.0"
 dashboard=lower(request("/WebKilder/Dashboard"))
 assert {"snapshot","workers","playback","folders"}<=dashboard.keys()
 assert len(dashboard["folders"])==3
 print("PASS: native plugin version and dashboard endpoints",flush=True)
 config=lower(request("/Plugins/"+PLUGIN+"/Configuration"))
 assert config["enabled"] is False
+if upgrade:
+    assert config["filmworkersperprovider"]==3,config
+    print("PASS: upgrade from original 0.8.4 retains custom worker settings",flush=True)
 assert {"filmworkersperprovider","seriesworkersperprovider","workersperhost"}<=config.keys()
 print("PASS: plugin settings and worker configuration",flush=True)
 html=request("/web/ConfigurationPage?name=WebKilder",raw=True)
 assert b"wkIndexRefresh" in html and b"wkPlaybackTest" in html
-js=request("/web/ConfigurationPage?name=webkilder-084.js",raw=True)
+js=request("/web/ConfigurationPage?name=webkilder-085.js",raw=True)
 assert b"indexRead" in js and b"IndexRefresh" in js
 print("PASS: native UI resources served by Jellyfin",flush=True)
 tasks=request("/ScheduledTasks")

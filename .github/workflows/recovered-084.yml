@@ -1,4 +1,4 @@
-name: WebKilder recovered 0.8.4
+name: WebKilder 0.8.5 development candidate
 on:
   push:
     branches: [dev/source-recovery]
@@ -33,7 +33,7 @@ jobs:
           (cd candidate && sha256sum -c SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: WebKilder-recovered-084
+          name: WebKilder-dev-085
           path: recovery/084/candidate/
           if-no-files-found: error
   jellyfin-linux:
@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [install, playback, repository]
+        check: [install, playback, repository, upgrade]
     name: jellyfin-linux (${{ matrix.check }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -49,8 +49,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: WebKilder-recovered-084
+          name: WebKilder-dev-085
           path: recovery/084/candidate
+      - uses: actions/checkout@v4
+        if: matrix.check == 'upgrade'
+        with:
+          ref: a137a6631c53dcaa8959cc9a1e5185c24a7be558
+          path: release-reference
       - name: Start isolated Jellyfin 12.4 Linux server
         env:
           CHECK: ${{ matrix.check }}
@@ -58,23 +63,29 @@ jobs:
           (cd candidate && sha256sum -c SHA256SUMS)
           mkdir -p "$RUNNER_TEMP/wk-config/plugins" "$RUNNER_TEMP/wk-cache"
           docker network create wk-ci
-          if [ "$CHECK" = repository ]; then
+          if [ "$CHECK" = upgrade ]; then
+            mkdir -p "$RUNNER_TEMP/wk-config/plugins/WebKilder_0.8.4.0"
+            unzip -p "$GITHUB_WORKSPACE/release-reference/WebKilder-0.8.4.0.zip" WebKilder.dll > "$RUNNER_TEMP/wk-config/plugins/WebKilder_0.8.4.0/WebKilder.dll"
+            echo "866eaf7bdb648795f5c8ff389c2968b93fcadfb4c973d11c180dd03520c1ca51  $RUNNER_TEMP/wk-config/plugins/WebKilder_0.8.4.0/WebKilder.dll" | sha256sum -c -
+          fi
+          if [ "$CHECK" = repository ] || [ "$CHECK" = upgrade ]; then
             docker run -d --name wk-repo --network wk-ci -v "$PWD/candidate:/repo:ro" -w /repo python:3.12-alpine python -m http.server 8000
           else
-            mkdir -p "$RUNNER_TEMP/wk-config/plugins/WebKilder_0.8.4.0"
-            cp candidate/WebKilder.dll "$RUNNER_TEMP/wk-config/plugins/WebKilder_0.8.4.0/"
+            mkdir -p "$RUNNER_TEMP/wk-config/plugins/WebKilder_0.8.5.0"
+            cp candidate/WebKilder.dll "$RUNNER_TEMP/wk-config/plugins/WebKilder_0.8.5.0/"
           fi
           docker run -d --name wk-jellyfin-ci --network wk-ci --user "$(id -u):$(id -g)" \
             -p 127.0.0.1:18096:8096 \
             -v "$RUNNER_TEMP/wk-config:/config" -v "$RUNNER_TEMP/wk-cache:/cache" \
             jellyfin/jellyfin:12.4.20261026-211555
       - name: Install decoder for playback test
-        if: matrix.check == 'playback'
+        if: matrix.check == 'playback' || matrix.check == 'upgrade'
         run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       - name: Check native plugin and optional live playback
         env:
-          WEBKILDER_TRY_PLAYBACK: ${{ matrix.check == 'playback' && '1' || '0' }}
+          WEBKILDER_TRY_PLAYBACK: ${{ (matrix.check == 'playback' || matrix.check == 'upgrade') && '1' || '0' }}
           WEBKILDER_TRY_REPOSITORY: ${{ matrix.check == 'repository' && '1' || '0' }}
+          WEBKILDER_TRY_UPGRADE: ${{ matrix.check == 'upgrade' && '1' || '0' }}
         run: python3 tests/integration/jellyfin_smoke.py
       - name: Server logs
         if: always()

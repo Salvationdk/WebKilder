@@ -148,7 +148,7 @@ if(sb)return;sb=true;try{
 const raw=await request('Dashboard'), d=JSON.parse(raw);
 const data=normalize(d), s=normalize(data.snapshot), types=normalize(s.types), workers=normalize(data.workers);
 renderRows('Audit',data.audit,x=>x.kind+' · '+x.path+' · '+(x.strmFiles??'?')+' STRM-filer · '+(x.writable===true?'Skrivbar':x.writable===false?'Ikke skrivbar':'Skriverettigheder ikke testet')+(x.error?' · '+x.error:''));
-el('Version').textContent='Kildegendannelse · 0.8.4 · indlæst DLL '+(data.version||'ukendt');
+el('Version').textContent='Testkandidat · 0.8.5 · indlæst DLL '+(data.version||'ukendt');
 const media=normalize(s.media);el('Media').textContent=(media.mp4Titles??0)+' MP4-titler · '+(media.hlsTitles??0)+' HLS-titler · '+(media.addresses??0)+' direkte adresser · '+(media.formatChecked??0)+' formatkontrolleret · '+(media.failedChecks??0)+' afviste/fejlede kontroller';
 el('Publication').textContent=(s.directCatalogCount??0)+' katalogposter med direkte medieadresse · '+(s.awaitingAddressCount??0)+' afventer direkte medieadresse · '+(s.created??0)+' nye STRM-filer i denne kørsel';
 el('Cursor').textContent='Næste katalogside: '+s.section+' / '+s.nextPage+' · '+s.pagesInPass+' sider hentet i gennemgangen'+(s.catalogComplete?' · gennemgang afsluttet':'');

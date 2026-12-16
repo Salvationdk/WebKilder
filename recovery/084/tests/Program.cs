@@ -31,10 +31,10 @@ Check(!Engine.Eligible(RunMode.ImportMissing,0,null,true,1000000)&&Engine.Eligib
 var filtered=Engine.FilterCatalog(new[]{new CatalogRow("Test Film","Kilde","Drama","Film",false,"Ikke publiceret"),new CatalogRow("Test Serie","Kilde","Drama","Serie",false,"Ikke publiceret")},"Film","test");
 Check(filtered.Length==1&&filtered[0].Type=="Film","Catalog filters");
 var assembly=typeof(Plugin).Assembly;
-Check(assembly.GetName().Version?.ToString()=="0.8.4.0","Published DLL assembly version");
+Check(assembly.GetName().Version?.ToString()=="0.8.5.0","Published DLL assembly version");
 using(var resource=assembly.GetManifestResourceStream("WebKilder.web.html"))
 using(var reader=new StreamReader(resource??throw new Exception("Missing embedded web UI")))
-    Check(reader.ReadToEnd().Contains("WebKilder · 0.8.4 kildegendannelse"),"Embedded dashboard version");
+    Check(reader.ReadToEnd().Contains("WebKilder · 0.8.5 testkandidat"),"Embedded dashboard version");
 
 var direct=new Entry("mp123","Eksempel","2024","https://example.org/film.mp4");
 Check(Engine.IsDirectCatalogEntry(direct),"Direct catalog publication");
