@@ -763,7 +763,7 @@ internal class Engine
 		{
 			source = await Player(e.Imdb, e.Show, ct);
 		}
-		catch (HttpRequestException ex2) when (ex2.StatusCode != HttpStatusCode.UnprocessableEntity)
+		catch (HttpRequestException ex2)
 		{
 			throw new InvalidDataException("Afspiller · " + Source.Error(ex2), ex2);
 		}
