@@ -1,5 +1,5 @@
 """Install smoke test against an isolated Jellyfin 12.4 instance. No NAS access."""
-import http.client, json, os, secrets, time, urllib.request, urllib.error, urllib.parse, subprocess, tempfile
+import http.client, json, os, secrets, time, urllib.request, urllib.error, urllib.parse, subprocess, tempfile, hashlib
 BASE = os.environ.get("JELLYFIN_TEST_URL", "http://127.0.0.1:18096")
 PLUGIN = "833e68cc-c10b-402d-9506-e86a55d4db23"
 AUTH = 'MediaBrowser Client="WebKilder CI", Device="Linux runner", DeviceId="wk-ci", Version="1.0"'
@@ -153,6 +153,17 @@ if os.environ.get("WEBKILDER_TRY_PLAYBACK")=="1":
                 media.write(chunk)
         media.flush()
         print("PASS: Jellyfin playback endpoint delivered MP4"+(" via origin redirect" if redirected else ""),flush=True)
+        # Compare byte-for-byte to the authorized source. Distinguish upstream corruption
+        # from a broken Jellyfin stream, before attempting strict A/V decoding.
+        origin="https://media.w3.org/2010/05/bunny/trailer.mp4"
+        with opener.open(origin,timeout=40) as source:
+            original=source.read(128*1024*1024+1)
+        assert len(original)<=128*1024*1024
+        media.seek(0)
+        delivered=media.read()
+        print(f"Source bytes: {len(original)}; Jellyfin bytes: {len(delivered)}; HTTP-identical: {hashlib.sha256(original).digest()==hashlib.sha256(delivered).digest()}",flush=True)
+        assert original==delivered,"Jellyfin stream differs from the original MP4"
+        print("PASS: Jellyfin delivers source MP4 byte-for-byte",flush=True)
         duration=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1",media.name],timeout=20))
         assert duration>=12,f"Test media duration is only {duration}s"
         subprocess.run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error","-xerror",
