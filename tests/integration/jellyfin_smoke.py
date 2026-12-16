@@ -1,5 +1,6 @@
 """Install smoke test against an isolated Jellyfin 12.4 instance. No NAS access."""
-import http.client, json, os, secrets, time, urllib.request, urllib.error, urllib.parse, subprocess, tempfile, hashlib
+import http.client, json, os, secrets, time, urllib.request, urllib.error, urllib.parse, subprocess, tempfile, hashlib, base64
+from pathlib import Path
 BASE = os.environ.get("JELLYFIN_TEST_URL", "http://127.0.0.1:18096")
 PLUGIN = "833e68cc-c10b-402d-9506-e86a55d4db23"
 AUTH = 'MediaBrowser Client="WebKilder CI", Device="Linux runner", DeviceId="wk-ci", Version="1.0"'
@@ -98,16 +99,12 @@ def audit_done():
     return None
 wait(audit_done,"plugin folder write audit",90)
 print("PASS: plugin checks all three folders writable in isolated Jellyfin",flush=True)
-# Optional live test is isolated from build and install verification. The plugin
-# uses a public Blender Foundation test movie; origin availability is not guaranteed.
+# Independently verify the embedded local fixture with zero external media dependency.
 if os.environ.get("WEBKILDER_TRY_PLAYBACK")=="1":
     film=lower(dashboard["folders"])["film"]
     params=urllib.parse.urlencode({"name":"WK CI movies","collectionType":"movies","paths":film,"refreshLibrary":"true"})
     request("/Library/VirtualFolders?"+params,{"LibraryOptions":{"EnableRealtimeMonitor":False,"EnableInternetProviders":False,"MetadataDownloaders":{},"ImageFetchers":{}}},method="POST")
     # Register the film library first so the plugin's own scan is responsible for indexing.
-    subprocess.run(["curl","-sS","--max-time","25","--range","0-65535","-o","/dev/null",
-                    "-w","Test media origin: HTTP %{http_code}, %{content_type}, %{size_download} bytes\n",
-                    "https://media.w3.org/2010/05/bunny/trailer.mp4"],timeout=30,check=False)
     request("/WebKilder/Run/PlaybackTest",{},method="POST")
     def test_published():
         d=lower(request("/WebKilder/Dashboard"))
@@ -118,26 +115,23 @@ if os.environ.get("WEBKILDER_TRY_PLAYBACK")=="1":
         if not snap["running"] and snap.get("mode")=="Test Jellyfin-afspilningskæden" and snap.get("failed",0)>0:
             raise AssertionError("Playback test failed: "+str(snap.get("message"))+"; "+str(result.get("testdetail")))
         return None
-    d=wait(test_published,"plugin-created authorized test STRM",120)
-    print("PASS: plugin publishes authorized test STRM",flush=True)
+    d=wait(test_published,"plugin-created local test STRM",120)
+    print("PASS: plugin publishes local test STRM",flush=True)
     def movie():
         q=urllib.parse.urlencode({"Recursive":"true","IncludeItemTypes":"Movie","Fields":"Path","SearchTerm":"WebKilder test"})
         rows=lower(request("/Items?"+q))["items"]
-        return next((lower(x) for x in rows if "webkilder test - big buck bunny" in str(lower(x).get("path","")).lower()),None)
+        return next((lower(x) for x in rows if "webkilder test - lokal video" in str(lower(x).get("path","")).lower()),None)
     item=wait(movie,"Jellyfin indexes test STRM",180)
     print("PASS: plugin creates test STRM and Jellyfin indexes it",flush=True)
     playback=lower(request("/Items/"+item["id"]+"/PlaybackInfo"))
     assert playback.get("mediasources"),playback
     print("PASS: Jellyfin recognizes playable media source",flush=True)
     stream=BASE+"/Videos/"+item["id"]+"/stream.mp4?static=true"
-    # Do not forward the disposable Jellyfin token to a redirected media origin.
-    class MediaRedirect(urllib.request.HTTPRedirectHandler):
+    # The local fixture must be delivered by Jellyfin, never redirect a client to its own localhost.
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, req, fp, code, msg, headers, newurl):
-            target=urllib.parse.urlsplit(newurl)
-            if target.scheme!="https" or target.hostname!="media.w3.org":
-                raise RuntimeError("Unexpected media redirect")
-            return urllib.request.Request(newurl)
-    opener=urllib.request.build_opener(MediaRedirect())
+            raise RuntimeError("Unexpected media redirect")
+    opener=urllib.request.build_opener(NoRedirect())
     req=urllib.request.Request(stream,headers={"Authorization":AUTH+f', Token="{token}"'})
     with tempfile.NamedTemporaryFile(suffix=".mp4") as media:
         with opener.open(req,timeout=40) as resp:
@@ -149,21 +143,16 @@ if os.environ.get("WEBKILDER_TRY_PLAYBACK")=="1":
             total=len(data)
             while chunk:=resp.read(1024*1024):
                 total+=len(chunk)
-                assert total<=128*1024*1024,"Test media exceeded size limit"
+                assert total<=256*1024*1024,"Test media exceeded size limit"
                 media.write(chunk)
         media.flush()
-        print("PASS: Jellyfin playback endpoint delivered MP4"+(" via origin redirect" if redirected else ""),flush=True)
-        # Compare byte-for-byte to the authorized source. Distinguish upstream corruption
-        # from a broken Jellyfin stream, before attempting strict A/V decoding.
-        origin="https://media.w3.org/2010/05/bunny/trailer.mp4"
-        with opener.open(origin,timeout=40) as source:
-            original=source.read(128*1024*1024+1)
-        assert len(original)<=128*1024*1024
+        assert not redirected,"Expected Jellyfin to serve the local MP4, not redirect the client"
+        print("PASS: Jellyfin playback endpoint delivered MP4",flush=True)
+        expected=base64.b64decode((Path(__file__).resolve().parents[2]/"src/test-media.b64").read_text())
         media.seek(0)
-        delivered=media.read()
-        print(f"Source bytes: {len(original)}; Jellyfin bytes: {len(delivered)}; HTTP-identical: {hashlib.sha256(original).digest()==hashlib.sha256(delivered).digest()}",flush=True)
-        assert original==delivered,"Jellyfin stream differs from the original MP4"
-        print("PASS: Jellyfin delivers source MP4 byte-for-byte",flush=True)
+        identical=total==len(expected) and hashlib.file_digest(media,"sha256").digest()==hashlib.sha256(expected).digest()
+        assert identical,"Jellyfin stream differs from embedded test MP4"
+        print("PASS: Jellyfin delivers embedded MP4 byte-for-byte",flush=True)
         duration=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1",media.name],timeout=20))
         assert duration>=12,f"Test media duration is only {duration}s"
         subprocess.run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error","-xerror",

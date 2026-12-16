@@ -123,7 +123,7 @@ total=r.totalRecordCount;
 for(const item of r.items){
 const x=normalize(item);if(!x.id||seen.has(x.id))throw Error();seen.add(x.id);if(!x.path){if(x.type==='Movie')bad[0]=true;else bad[1]=true;continue;}
 const y=norm(x.path);if(!y.toLowerCase().endsWith('.strm'))continue;
-if(x.type==='Movie'&&y.startsWith(roots[0])){if(/\/webkilder test - big buck bunny(?: \(2008\))?\.strm$/i.test(y))test=x.id;else m.add(y);}
+if(x.type==='Movie'&&y.startsWith(roots[0])){if(/\/(?:webkilder test - big buck bunny(?: \(2008\))?|webkilder test - lokal video)\.strm$/i.test(y))test=x.id;else m.add(y);}
 if(x.type==='Episode'&&y.startsWith(roots[1])){e.add(y);if(x.seriesId)s.add(x.seriesId);else unknown=true;}
 }
 start+=r.items.length;

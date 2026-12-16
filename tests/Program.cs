@@ -110,3 +110,5 @@ var aliasGroups=Engine.GroupPublishedByPath(new[]{
 Check(aliasGroups.Length==3&&aliasGroups.Single(g=>g.Length==2)[0].Id=="mp1","Physical paths deduplicated; invalid path kept for missing count");
 
 Check(Engine.IsRateLimit("HTTP 429")&&!Engine.IsRateLimit("HTTP 422")&&!Engine.IsRateLimit("HTTP 403"),"Direct worker host rate limit classification");
+
+Check(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Engine.TestMedia.Value)).Equals("fcbc288ecd886f5df0fea1f56cebca0913fe4b030588360e2f0eff66fc913295",StringComparison.OrdinalIgnoreCase),"Embedded synthetic fixture SHA-256");

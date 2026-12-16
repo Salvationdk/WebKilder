@@ -135,6 +135,12 @@ public class WebController(ILibraryManager library):ControllerBase {
     }
     [HttpPost("Stop")]
     public ContentResult Stop(){P.Engine.Stop();return Status();}
+    // Fixed, synthetic fixture; no user input, filesystem access or upstream proxy.
+    [AllowAnonymous,HttpGet("TestMedia.mp4"),HttpHead("TestMedia.mp4")]
+    public IActionResult TestMedia(){
+        if(HttpContext.Connection.RemoteIpAddress is not {} ip || !IPAddress.IsLoopback(ip))return NotFound();
+        return File(Engine.TestMedia.Value,"video/mp4",enableRangeProcessing:true);
+    }
     [AllowAnonymous,HttpGet("Play/{key}"),HttpHead("Play/{key}")]
     public async Task<IActionResult> Play(string key,CancellationToken token){
         if(!P.Configuration.Enabled || HttpContext.Connection.RemoteIpAddress is not {} ip || !IPAddress.IsLoopback(ip))return NotFound();

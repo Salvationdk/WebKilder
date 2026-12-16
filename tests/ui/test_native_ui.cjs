@@ -9,7 +9,7 @@ const rows=[
  {Id:'4',Type:'Movie',Path:'/wk/film-extra/X.strm'},
  {Id:'5',Type:'Episode',Path:'/wk/serier/S/01.strm',SeriesId:'s1'},
  {Id:'6',Type:'Episode',Path:'/wk/serier/S/02.strm',SeriesId:'s1'},
- {Id:'7',Type:'Movie',Path:'/wk/film/WebKilder test - Big Buck Bunny (2008)/WebKilder test - Big Buck Bunny (2008).strm'},
+ {Id:'7',Type:'Movie',Path:'/wk/film/WebKilder test - Lokal video/WebKilder test - Lokal video.strm'},
 ];
 async function run(mode){
  const known=new Map(ids.map(id=>[id,new N()]));const p=known.get('wkPage');

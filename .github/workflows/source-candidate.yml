@@ -25,9 +25,8 @@ jobs:
           node tests/ui/test_native_ui.cjs
       - name: Prepare development artifact only
         run: |
-          mkdir -p candidate
-          cp src/bin/Release/net10.0/WebKilder.dll candidate/
-          (cd candidate && sha256sum WebKilder.dll > SHA256SUMS)
+          python3 tools/package_candidate.py --dll src/bin/Release/net10.0/WebKilder.dll --output candidate
+          (cd candidate && sha256sum -c SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: WebKilder-source-candidate
@@ -56,16 +55,6 @@ jobs:
           mkdir -p "$RUNNER_TEMP/wk-config/plugins" "$RUNNER_TEMP/wk-cache"
           docker network create wk-ci
           if [ "$CHECK" = repository ]; then
-            python3 - <<'PYCODE'
-          import hashlib, json, zipfile
-          from pathlib import Path
-          root=Path("candidate")
-          archive=root/"WebKilder.zip"
-          with zipfile.ZipFile(archive,"w",zipfile.ZIP_DEFLATED) as z:
-              z.write(root/"WebKilder.dll","WebKilder.dll")
-          manifest=[{"guid":"833e68cc-c10b-402d-9506-e86a55d4db23","name":"WebKilder","description":"Development installation test only","overview":"WebKilder CI","owner":"WebKilder","category":"General","versions":[{"version":"0.8.1.0","targetAbi":"12.4.0.0","sourceUrl":"http://wk-repo:8000/WebKilder.zip","checksum":hashlib.md5(archive.read_bytes()).hexdigest(),"timestamp":"2026-12-16T00:00:00Z","changelog":"CI test only"}]}]
-          (root/"manifest.json").write_text(json.dumps(manifest))
-          PYCODE
             docker run -d --name wk-repo --network wk-ci -v "$PWD/candidate:/repo:ro" -w /repo python:3.12-alpine python -m http.server 8000
           else
             mkdir -p "$RUNNER_TEMP/wk-config/plugins/WebKilder_0.8.1.0"

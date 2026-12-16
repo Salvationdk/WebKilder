@@ -25,8 +25,14 @@ internal record PlaybackStartMark(string Path,string Fingerprint,long Position,l
 internal record PlaybackOverview(int Films,int Series,int Episodes,int ImportedFilms,int ImportedSeries,int ImportedEpisodes,int Missing,int Unconfirmed,int TestStage,string TestDetail);
 internal partial class Engine{
     const string TestId="mp-webkilder-playback-test";
-    const string TestTitle="WebKilder test - Big Buck Bunny";
-    const string TestUrl="https://media.w3.org/2010/05/bunny/trailer.mp4";
+    const string TestTitle="WebKilder test - Lokal video";
+    internal static readonly Lazy<byte[]> TestMedia=new(()=>{
+        using var stream=typeof(Engine).Assembly.GetManifestResourceStream("WebKilder.test-media.b64")??throw new InvalidDataException("Testmediet mangler.");
+        using var reader=new StreamReader(stream);
+        var bytes=Convert.FromBase64String(reader.ReadToEnd());
+        if(bytes.Length<12||!bytes.AsSpan(4,4).SequenceEqual("ftyp"u8))throw new InvalidDataException("Testmediet er ugyldigt.");
+        return bytes;
+    });
     readonly object evidenceGate=new();
     readonly ConcurrentDictionary<string,PlaybackStartMark> starts=new();
     Dictionary<string,PlaybackEvidence> evidence=new(StringComparer.Ordinal);
@@ -94,21 +100,27 @@ internal partial class Engine{
             if(m.Kind=="Afsnit"){importedEpisodes++;importedSeries.Add(m.Group);if(verified){episodes++;series.Add(m.Group);}}
             if(!verified)unconfirmed++;
         }
-        return new(films,series.Count,episodes,importedFilms,importedSeries.Count,importedEpisodes,missing,unconfirmed,testStage,testStage==2?"Jellyfin har rapporteret mindst 10 sekunders afspilningsfremdrift.":testStage==1?"Testfil findes. Scan filmbiblioteket, find WebKilder test - Big Buck Bunny og afspil i mindst 20 sekunder.":testDetail);
+        return new(films,series.Count,episodes,importedFilms,importedSeries.Count,importedEpisodes,missing,unconfirmed,testStage,testStage==2?"Jellyfin har rapporteret mindst 10 sekunders afspilningsfremdrift.":testStage==1?"Testfil findes. Åbn testfilmen fra indekset i Jellyfin og afspil i mindst 20 sekunder.":testDetail);
     }
-    async Task CreatePlaybackTest(Settings cfg,ILibraryManager? library,CancellationToken ct){
-        testDetail="Kontrollerer testfilens medieadresse …";
-        MediaValidation check;
-        try{check=await DirectMedia.Validate(new Uri(TestUrl),ct);}
-        catch(Exception ex) when(!ct.IsCancellationRequested){
-            testDetail="Testmediet kunne ikke hentes: "+Source.Error(ex);last=testDetail;failed++;return;
+    Task CreatePlaybackTest(Settings cfg,ILibraryManager? library,CancellationToken ct){
+        ct.ThrowIfCancellationRequested();
+        // This fixture never uses a remote media provider or an additional service.
+        // Keep the existing test ID, so upgrading does not register duplicate test films.
+        testDetail="Kontrollerer indbygget testmedie …";
+        try{
+            _=TestMedia.Value;
+            if(!Uri.TryCreate(cfg.LocalUrl,UriKind.Absolute,out var local)||local.Scheme!="http"||local.Host!="127.0.0.1"||local.UserInfo!=""||local.Query!=""||local.Fragment!="")
+                throw new InvalidDataException("Angiv Jellyfins lokale HTTP-adresse med 127.0.0.1.");
+            var url=local.AbsoluteUri.TrimEnd('/')+"/WebKilder/TestMedia.mp4";
+            var entry=new Entry(TestId,TestTitle,"",url);
+            Publish(cfg,entry,"Test",-1,-1,url,"");
+            Save();UpdatePublishedInventory();
+            library?.QueueLibraryScan();
+            testDetail="Indbygget testfilm skrevet. Find den i Jellyfin efter scanning.";
+            last=testDetail;
+        }catch(Exception ex) when(!ct.IsCancellationRequested){
+            testDetail="Testfilen kunne ikke oprettes: "+Source.Error(ex);last=testDetail;failed++;
         }
-        if(!check.Valid){testDetail=check.Detail;last=testDetail;failed++;return;}
-        var entry=new Entry(TestId,TestTitle,"2008",TestUrl);
-        Publish(cfg,entry,"Test",-1,-1,TestUrl,"");
-        Save();UpdatePublishedInventory();
-        library?.QueueLibraryScan();
-        testDetail="Testfil skrevet. Find den i Jellyfin efter scanning.";
-        last=testDetail;
+        return Task.CompletedTask;
     }
 }
