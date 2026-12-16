@@ -50,7 +50,7 @@ internal partial class Engine{
     public bool RequestRun(Settings cfg,ILibraryManager? library,RunMode mode){
         lock(gate){if(active!=null)return false;_=Run(cfg,library,null,CancellationToken.None,mode);return true;}
     }
-    static bool IsRateLimit(string error)=>error is "HTTP 429" or "HTTP 422";
+    internal static bool IsRateLimit(string error)=>error=="HTTP 429";
     async Task FetchFeedsWithWorkers(Feed[] feeds,Settings cfg,CancellationToken ct){
         var mergeGate=new object();
         var cooldowns=state.HostPause.ToDictionary(x=>x.Key,x=>x.Value,StringComparer.OrdinalIgnoreCase);
@@ -153,7 +153,7 @@ internal partial class Engine{
                 processed++;
             }
             percent=100d*processed/jobs.Length;progress?.Report(percent);
-            Save();
+            Save();QueuePublicationScan(cfg);
             SetLaneStatus(jobs,remaining,[],done,errors,blocked);
             UpdateDashboard();
         }
