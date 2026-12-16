@@ -106,8 +106,8 @@ if os.environ.get("WEBKILDER_TRY_PLAYBACK")=="1":
     request("/Library/VirtualFolders?"+params,{"LibraryOptions":{"EnableRealtimeMonitor":False,"EnableInternetProviders":False,"MetadataDownloaders":{},"ImageFetchers":{}}},method="POST")
     # Register the film library first so the plugin's own scan is responsible for indexing.
     subprocess.run(["curl","-sS","--max-time","25","--range","0-65535","-o","/dev/null",
-                    "-w","Blender origin: HTTP %{http_code}, %{content_type}, %{size_download} bytes\n",
-                    "https://download.blender.org/peach/bigbuckbunny_movies/BigBuckBunny_320x180.mp4"],timeout=30,check=False)
+                    "-w","Test media origin: HTTP %{http_code}, %{content_type}, %{size_download} bytes\n",
+                    "https://media.w3.org/2010/05/bunny/trailer.mp4"],timeout=30,check=False)
     request("/WebKilder/Run/PlaybackTest",{},method="POST")
     def test_published():
         d=lower(request("/WebKilder/Dashboard"))
@@ -134,7 +134,7 @@ if os.environ.get("WEBKILDER_TRY_PLAYBACK")=="1":
     class MediaRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, req, fp, code, msg, headers, newurl):
             target=urllib.parse.urlsplit(newurl)
-            if target.scheme!="https" or target.hostname!="download.blender.org":
+            if target.scheme!="https" or target.hostname!="media.w3.org":
                 raise RuntimeError("Unexpected media redirect")
             return urllib.request.Request(newurl)
     opener=urllib.request.build_opener(MediaRedirect())
@@ -153,6 +153,8 @@ if os.environ.get("WEBKILDER_TRY_PLAYBACK")=="1":
                 media.write(chunk)
         media.flush()
         print("PASS: Jellyfin playback endpoint delivered MP4"+(" via origin redirect" if redirected else ""),flush=True)
+        duration=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1",media.name],timeout=20))
+        assert duration>=12,f"Test media duration is only {duration}s"
         subprocess.run(["ffmpeg","-nostdin","-hide_banner","-loglevel","error","-xerror",
                         "-i",media.name,"-t","12","-map","0:v:0","-map","0:a:0","-f","null","-"],
                        check=True,timeout=60)
