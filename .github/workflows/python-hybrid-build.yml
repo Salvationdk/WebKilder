@@ -31,6 +31,18 @@ jobs:
           git rev-parse HEAD > staging/SOURCE-COMMIT.txt
           git archive --format=zip --output=staging/source.zip HEAD
           printf '%s\n' 'Development build only. Python runtime and Jellyfin playback not yet verified.' > staging/README.txt
+      - name: Assemble candidate plugin ZIP
+        run: |
+          mkdir -p candidate
+          (cd staging && zip -r ../candidate/WebKilder-0.8.6.0.zip WebKilder.dll python -x '*/test_*.py')
+          md5sum candidate/WebKilder-0.8.6.0.zip > candidate/checksum.md5
+          sha256sum candidate/WebKilder-0.8.6.0.zip > candidate/checksum.sha256
+          cp staging/SOURCE-COMMIT.txt candidate/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WebKilder-0.8.6.0-candidate
+          path: candidate/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: WebKilder-hybrid-development
