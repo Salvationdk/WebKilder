@@ -2,18 +2,18 @@
   {
     "guid": "833e68cc-c10b-402d-9506-e86a55d4db23",
     "name": "WebKilder",
-    "description": "WebKilder til Jellyfin 12.4 – særskilt 0.8.5 testkanal",
-    "overview": "WebKilder beta – installeres kun til afprøvning",
+    "description": "Hybrid test channel; playback not yet verified",
+    "overview": "Development candidate",
     "owner": "Salvationdk",
     "category": "General",
     "versions": [
       {
-        "version": "0.8.5.0",
+        "version": "0.8.6.0",
         "targetAbi": "12.4.0.0",
-        "sourceUrl": "https://raw.githubusercontent.com/Salvationdk/WebKilder/test-0.8.5/WebKilder-0.8.5.0.zip",
-        "checksum": "61fef6467d2be6edbf5c929a107b758b",
-        "timestamp": "2026-12-16T06:51:51.918659+00:00",
-        "changelog": "Testkandidat: gendannet 0.8.4-motor, indbygget testfilm, automatisk indeksering og opdatering fra 0.8.4 testet i Jellyfin 12.4 Linux."
+        "sourceUrl": "https://raw.githubusercontent.com/Salvationdk/WebKilder/test-0.8.6/WebKilder-0.8.6.0.zip",
+        "checksum": "9fe7c0e8ccc0b1bca7589b9c4d79177a",
+        "timestamp": "2026-12-16T12:28:04.702404+00:00",
+        "changelog": "Hybrid runtime candidate; disabled by default; import integration incomplete."
       }
     ]
   }
