@@ -35,6 +35,11 @@ jobs:
           if-no-files-found: error
   jellyfin-linux:
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [install, playback]
+    name: jellyfin-linux (${{ matrix.check }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -52,7 +57,12 @@ jobs:
             -p 127.0.0.1:18096:8096 \
             -v "$RUNNER_TEMP/wk-config:/config" -v "$RUNNER_TEMP/wk-cache:/cache" \
             jellyfin/jellyfin:12.4.20261026-211555
-      - name: Check plugin install, startup, API, UI, task registration and folder audit
+      - name: Install decoder for playback test
+        if: matrix.check == 'playback'
+        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - name: Check native plugin and optional live playback
+        env:
+          WEBKILDER_TRY_PLAYBACK: ${{ matrix.check == 'playback' && '1' || '0' }}
         run: python3 tests/integration/jellyfin_smoke.py
       - name: Server logs
         if: always()
