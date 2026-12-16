@@ -67,14 +67,28 @@ internal partial class Engine{
         starts.TryRemove(session,out _);
     }
     internal void ForgetStart(string? session){if(!string.IsNullOrEmpty(session))starts.TryRemove(session,out _);}
+    // Group physical destinations, not catalog IDs. Different providers can register the same STRM.
+    internal static IEnumerable<PublishedMedia[]> GroupPublishedByPath(IEnumerable<PublishedMedia> inventory,Func<string,string> resolve){
+        var comparer=OperatingSystem.IsWindows()?StringComparer.OrdinalIgnoreCase:StringComparer.Ordinal;
+        var groups=new Dictionary<string,List<PublishedMedia>>(comparer);
+        foreach(var item in inventory){
+            string? path;
+            try{path=resolve(item.Relative);}catch{path=null;}
+            if(path==null){yield return new[]{item};continue;}
+            if(!groups.TryGetValue(path,out var group))groups[path]=group=new();
+            group.Add(item);
+        }
+        foreach(var group in groups.Values)yield return group.OrderBy(m=>m.Id,StringComparer.Ordinal).ToArray();
+    }
     internal PlaybackOverview GetPlaybackOverview(Settings cfg){
         Dictionary<string,PlaybackEvidence> marks;lock(evidenceGate)marks=new(evidence);
         int films=0,episodes=0,importedFilms=0,importedEpisodes=0,missing=0,unconfirmed=0,testStage=0;
         var series=new HashSet<string>();var importedSeries=new HashSet<string>();
-        foreach(var m in publishedInventory){
+        foreach(var aliases in GroupPublishedByPath(publishedInventory,r=>ResolvePath(cfg,r))){
+            var m=aliases[0];
             string? hash=null;try{hash=Fingerprint(ResolvePath(cfg,m.Relative));}catch{}
-            bool verified=hash!=null&&marks.TryGetValue(m.Id,out var mark)&&mark.Fingerprint==hash;
-            if(m.Id==TestId){testStage=verified?2:hash!=null?1:0;continue;}
+            bool verified=hash!=null&&aliases.Any(a=>marks.TryGetValue(a.Id,out var mark)&&mark.Fingerprint==hash);
+            if(aliases.Any(a=>a.Id==TestId)){testStage=verified?2:hash!=null?1:0;continue;}
             if(hash==null){missing++;continue;}
             if(m.Kind=="Film"){importedFilms++;if(verified)films++;}
             if(m.Kind=="Afsnit"){importedEpisodes++;importedSeries.Add(m.Group);if(verified){episodes++;series.Add(m.Group);}}
