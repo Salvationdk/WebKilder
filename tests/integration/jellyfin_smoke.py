@@ -107,7 +107,7 @@ if os.environ.get("WEBKILDER_TRY_PLAYBACK")=="1":
     # Register the film library first so the plugin's own scan is responsible for indexing.
     subprocess.run(["curl","-sS","--max-time","25","--range","0-65535","-o","/dev/null",
                     "-w","Test media origin: HTTP %{http_code}, %{content_type}, %{size_download} bytes\n",
-                    "https://storage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"],timeout=30,check=False)
+                    "https://media.w3.org/2010/05/bunny/trailer.mp4"],timeout=30,check=False)
     request("/WebKilder/Run/PlaybackTest",{},method="POST")
     def test_published():
         d=lower(request("/WebKilder/Dashboard"))
@@ -134,7 +134,7 @@ if os.environ.get("WEBKILDER_TRY_PLAYBACK")=="1":
     class MediaRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, req, fp, code, msg, headers, newurl):
             target=urllib.parse.urlsplit(newurl)
-            if target.scheme!="https" or target.hostname!="storage.googleapis.com":
+            if target.scheme!="https" or target.hostname!="media.w3.org":
                 raise RuntimeError("Unexpected media redirect")
             return urllib.request.Request(newurl)
     opener=urllib.request.build_opener(MediaRedirect())
@@ -149,24 +149,20 @@ if os.environ.get("WEBKILDER_TRY_PLAYBACK")=="1":
             total=len(data)
             while chunk:=resp.read(1024*1024):
                 total+=len(chunk)
-                assert total<=256*1024*1024,"Test media exceeded size limit"
+                assert total<=128*1024*1024,"Test media exceeded size limit"
                 media.write(chunk)
         media.flush()
         print("PASS: Jellyfin playback endpoint delivered MP4"+(" via origin redirect" if redirected else ""),flush=True)
         # Compare byte-for-byte to the authorized source. Distinguish upstream corruption
         # from a broken Jellyfin stream, before attempting strict A/V decoding.
-        origin="https://storage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
-        digest=hashlib.sha256()
-        original_size=0
+        origin="https://media.w3.org/2010/05/bunny/trailer.mp4"
         with opener.open(origin,timeout=40) as source:
-            while chunk:=source.read(1024*1024):
-                original_size+=len(chunk)
-                assert original_size<=256*1024*1024,"Original exceeded size limit"
-                digest.update(chunk)
+            original=source.read(128*1024*1024+1)
+        assert len(original)<=128*1024*1024
         media.seek(0)
-        identical=original_size==total and digest.digest()==hashlib.file_digest(media,"sha256").digest()
-        print(f"Source bytes: {original_size}; Jellyfin bytes: {total}; HTTP-identical: {identical}",flush=True)
-        assert identical,"Jellyfin stream differs from the original MP4"
+        delivered=media.read()
+        print(f"Source bytes: {len(original)}; Jellyfin bytes: {len(delivered)}; HTTP-identical: {hashlib.sha256(original).digest()==hashlib.sha256(delivered).digest()}",flush=True)
+        assert original==delivered,"Jellyfin stream differs from the original MP4"
         print("PASS: Jellyfin delivers source MP4 byte-for-byte",flush=True)
         duration=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1",media.name],timeout=20))
         assert duration>=12,f"Test media duration is only {duration}s"
