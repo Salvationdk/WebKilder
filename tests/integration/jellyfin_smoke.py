@@ -37,7 +37,7 @@ print("PASS: running Jellyfin",lower(info)["version"],flush=True)
 # Fresh, disposable setup only. Abort instead of touching an existing configured server.
 assert lower(info).get("startupwizardcompleted") is False,"Not a fresh test server"
 name="wk-ci-admin"; password=secrets.token_urlsafe(27)
-request("/Startup/User")
+wait(lambda: request("/Startup/User"),"startup wizard ready",120)
 request("/Startup/User",{"Name":name,"Password":password})
 request("/Startup/Complete",{},method="POST")
 login=wait(lambda: request("/Users/AuthenticateByName",{"Username":name,"Pw":password}),"local admin login",60)
