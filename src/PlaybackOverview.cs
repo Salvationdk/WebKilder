@@ -26,7 +26,7 @@ internal record PlaybackOverview(int Films,int Series,int Episodes,int ImportedF
 internal partial class Engine{
     const string TestId="mp-webkilder-playback-test";
     const string TestTitle="WebKilder test - Big Buck Bunny";
-    const string TestUrl="https://download.blender.org/peach/bigbuckbunny_movies/BigBuckBunny_320x180.mp4";
+    const string TestUrl="https://media.w3.org/2010/05/bunny/trailer.mp4";
     readonly object evidenceGate=new();
     readonly ConcurrentDictionary<string,PlaybackStartMark> starts=new();
     Dictionary<string,PlaybackEvidence> evidence=new(StringComparer.Ordinal);
@@ -98,7 +98,11 @@ internal partial class Engine{
     }
     async Task CreatePlaybackTest(Settings cfg,ILibraryManager? library,CancellationToken ct){
         testDetail="Kontrollerer testfilens medieadresse …";
-        var check=await DirectMedia.Validate(new Uri(TestUrl),ct);
+        MediaValidation check;
+        try{check=await DirectMedia.Validate(new Uri(TestUrl),ct);}
+        catch(Exception ex) when(!ct.IsCancellationRequested){
+            testDetail="Testmediet kunne ikke hentes: "+Source.Error(ex);last=testDetail;failed++;return;
+        }
         if(!check.Valid){testDetail=check.Detail;last=testDetail;failed++;return;}
         var entry=new Entry(TestId,TestTitle,"2008",TestUrl);
         Publish(cfg,entry,"Test",-1,-1,TestUrl,"");
