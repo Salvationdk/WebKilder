@@ -1,0 +1,55 @@
+name: WebKilder public test repository
+on:
+  push:
+    branches: [test-0.8.5]
+    paths:
+      - manifest.json
+      - WebKilder-0.8.5.0.zip
+      - .github/workflows/test-channel.yml
+      - recovery/084/tests/integration/jellyfin_smoke.py
+permissions:
+  contents: read
+jobs:
+  public-upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      WEBKILDER_REPOSITORY_URL: https://raw.githubusercontent.com/Salvationdk/WebKilder/test-0.8.5/manifest.json
+      WEBKILDER_TRY_UPGRADE: '1'
+      WEBKILDER_TRY_PLAYBACK: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: a137a6631c53dcaa8959cc9a1e5185c24a7be558
+          path: release-reference
+      - name: Verify the publicly reachable HTTPS catalog and exact ZIP
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors "$WEBKILDER_REPOSITORY_URL" -o public-manifest.json
+          python3 - <<'PY'
+          import json, pathlib
+          m=json.loads(pathlib.Path("public-manifest.json").read_text())
+          v=m[0]["versions"][0]
+          assert v["version"]=="0.8.5.0" and v["targetAbi"]=="12.4.0.0"
+          assert v["checksum"]=="61fef6467d2be6edbf5c929a107b758b"
+          assert v["sourceUrl"]=="https://raw.githubusercontent.com/Salvationdk/WebKilder/test-0.8.5/WebKilder-0.8.5.0.zip"
+          PY
+          curl -fsSL --retry 5 --retry-all-errors https://raw.githubusercontent.com/Salvationdk/WebKilder/test-0.8.5/WebKilder-0.8.5.0.zip -o public-package.zip
+          echo '2c099f3b1f387ad22bd96c5b4d93a109e8601b84f65d6ce852d912c06ee71a24  public-package.zip' | sha256sum -c -
+          echo 'PASS: public HTTPS repository manifest and package match verified CI candidate'
+      - name: Start isolated Jellyfin with original 0.8.4
+        run: |
+          mkdir -p "$RUNNER_TEMP/wk-config/plugins/WebKilder_0.8.4.0" "$RUNNER_TEMP/wk-cache"
+          unzip -p release-reference/WebKilder-0.8.4.0.zip WebKilder.dll > "$RUNNER_TEMP/wk-config/plugins/WebKilder_0.8.4.0/WebKilder.dll"
+          echo "866eaf7bdb648795f5c8ff389c2968b93fcadfb4c973d11c180dd03520c1ca51  $RUNNER_TEMP/wk-config/plugins/WebKilder_0.8.4.0/WebKilder.dll" | sha256sum -c -
+          docker run -d --name wk-jellyfin-ci --user "$(id -u):$(id -g)" -p 127.0.0.1:18096:8096 -v "$RUNNER_TEMP/wk-config:/config" -v "$RUNNER_TEMP/wk-cache:/cache" jellyfin/jellyfin:12.4.20261026-211555
+      - name: Install decoder
+        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - name: Upgrade through PUBLIC catalog and verify playback
+        run: python3 recovery/084/tests/integration/jellyfin_smoke.py
+      - name: Server logs
+        if: always()
+        run: docker logs wk-jellyfin-ci 2>&1 || true
+      - name: Clean up
+        if: always()
+        run: docker rm -f wk-jellyfin-ci || true

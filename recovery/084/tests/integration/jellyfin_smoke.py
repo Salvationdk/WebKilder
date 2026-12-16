@@ -54,7 +54,7 @@ def installed_plugin():
     return matched
 upgrade=os.environ.get("WEBKILDER_TRY_UPGRADE")=="1"
 if upgrade or os.environ.get("WEBKILDER_TRY_REPOSITORY")=="1":
-    manifest="http://wk-repo:8000/manifest.json"
+    manifest=os.environ.get("WEBKILDER_REPOSITORY_URL","http://wk-repo:8000/manifest.json")
     if upgrade:
         old=wait(installed_plugin,"original WebKilder 0.8.4",60)
         assert old["version"]=="0.8.4.0",old
