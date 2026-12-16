@@ -2,13 +2,14 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 namespace WebKilder;
 [ApiController]
-[Authorize]
+[AllowAnonymous]
 [Route("WebKilder/Python/Play")]
 public sealed class PlaybackController:ControllerBase
 {
     [HttpGet("{mediaId}")]
     public async Task<IActionResult> Play(string mediaId,CancellationToken ct)
     {
+        if(HttpContext.Connection.RemoteIpAddress is not {} ip || !System.Net.IPAddress.IsLoopback(ip)) return NotFound();
         if(!Guid.TryParseExact(mediaId,"N",out _)) return BadRequest();
         var plugin=Plugin.Current;
         var settings=plugin.Configuration;

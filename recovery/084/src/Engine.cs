@@ -736,7 +736,18 @@ internal class Engine
 					{
 						continue;
 					}
-					Publish(cfg, e, group, e.Season, e.Episode, direct.AbsoluteUri, "");
+					string playbackUrl=direct.AbsoluteUri;
+                    if(cfg.PythonEnabled){
+                        var mediaId=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(e.Id+"|"+e.Season+"|"+e.Episode))).Substring(0,32).ToLowerInvariant();
+                        var worker=Path.Combine(Path.GetDirectoryName(typeof(Plugin).Assembly.Location)!,"python","worker.py");
+                        var bridge=new PythonBridge(cfg.PythonExecutable,worker,Path.Combine(Plugin.Current.Root,"python-registry.db"),cfg.PythonHosts);
+                        var registered=await bridge.RegisterAsync(mediaId,"direct",direct.AbsoluteUri,ct);
+                        if(!registered.GetProperty("ok").GetBoolean()) continue;
+                        var resolved=await bridge.ResolveAsync(mediaId,ct);
+                        if(!resolved.GetProperty("ok").GetBoolean()) continue;
+                        playbackUrl=cfg.LocalUrl.TrimEnd('/')+"/WebKilder/Python/Play/"+mediaId;
+                    }
+                    Publish(cfg, e, group, e.Season, e.Episode, playbackUrl, "");
 					state.Unverified.Remove(e.Id);
 					return;
 				}
