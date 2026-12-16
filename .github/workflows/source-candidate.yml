@@ -38,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [install, playback]
+        check: [install, playback, repository]
     name: jellyfin-linux (${{ matrix.check }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -48,12 +48,30 @@ jobs:
         with:
           name: WebKilder-source-candidate
           path: candidate
-      - name: Start isolated Jellyfin 12.4 Linux server with plugin DLL
+      - name: Start isolated Jellyfin 12.4 Linux server
+        env:
+          CHECK: ${{ matrix.check }}
         run: |
           (cd candidate && sha256sum -c SHA256SUMS)
-          mkdir -p "$RUNNER_TEMP/wk-config/plugins/WebKilder_0.8.1.0" "$RUNNER_TEMP/wk-cache"
-          cp candidate/WebKilder.dll "$RUNNER_TEMP/wk-config/plugins/WebKilder_0.8.1.0/"
-          docker run -d --name wk-jellyfin-ci --user "$(id -u):$(id -g)" \
+          mkdir -p "$RUNNER_TEMP/wk-config/plugins" "$RUNNER_TEMP/wk-cache"
+          docker network create wk-ci
+          if [ "$CHECK" = repository ]; then
+            python3 - <<'PYCODE'
+          import hashlib, json, zipfile
+          from pathlib import Path
+          root=Path("candidate")
+          archive=root/"WebKilder.zip"
+          with zipfile.ZipFile(archive,"w",zipfile.ZIP_DEFLATED) as z:
+              z.write(root/"WebKilder.dll","WebKilder.dll")
+          manifest=[{"guid":"833e68cc-c10b-402d-9506-e86a55d4db23","name":"WebKilder","description":"Development installation test only","overview":"WebKilder CI","owner":"WebKilder","category":"General","versions":[{"version":"0.8.1.0","targetAbi":"12.4.0.0","sourceUrl":"http://wk-repo:8000/WebKilder.zip","checksum":hashlib.md5(archive.read_bytes()).hexdigest(),"timestamp":"2026-12-16T00:00:00Z","changelog":"CI test only"}]}]
+          (root/"manifest.json").write_text(json.dumps(manifest))
+          PYCODE
+            docker run -d --name wk-repo --network wk-ci -v "$PWD/candidate:/repo:ro" -w /repo python:3.12-alpine python -m http.server 8000
+          else
+            mkdir -p "$RUNNER_TEMP/wk-config/plugins/WebKilder_0.8.1.0"
+            cp candidate/WebKilder.dll "$RUNNER_TEMP/wk-config/plugins/WebKilder_0.8.1.0/"
+          fi
+          docker run -d --name wk-jellyfin-ci --network wk-ci --user "$(id -u):$(id -g)" \
             -p 127.0.0.1:18096:8096 \
             -v "$RUNNER_TEMP/wk-config:/config" -v "$RUNNER_TEMP/wk-cache:/cache" \
             jellyfin/jellyfin:12.4.20261026-211555
@@ -63,10 +81,13 @@ jobs:
       - name: Check native plugin and optional live playback
         env:
           WEBKILDER_TRY_PLAYBACK: ${{ matrix.check == 'playback' && '1' || '0' }}
+          WEBKILDER_TRY_REPOSITORY: ${{ matrix.check == 'repository' && '1' || '0' }}
         run: python3 tests/integration/jellyfin_smoke.py
       - name: Server logs
         if: always()
         run: docker logs wk-jellyfin-ci 2>&1 || true
       - name: Remove isolated container
         if: always()
-        run: docker rm -f wk-jellyfin-ci || true
+        run: |
+          docker rm -f wk-jellyfin-ci wk-repo || true
+          docker network rm wk-ci || true
